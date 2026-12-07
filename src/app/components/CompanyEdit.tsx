@@ -348,7 +348,7 @@ export function CompanyEdit({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label>Payment Method</label>
                 <select
@@ -361,18 +361,6 @@ export function CompanyEdit({
                   <option value="On-Credit">On Credit</option>
                   <option value="Bulk Purchase">Bulk Purchase</option>
                 </select>
-              </div>
-              <div>
-                <label>Discount Rate (%)</label>
-                <input
-                  type="number"
-                  value={formDiscountRate}
-                  onChange={(e) => setFormDiscountRate(Number(e.target.value))}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md"
-                  placeholder="0"
-                  min="0"
-                  max="100"
-                />
               </div>
               <div>
                 <label>Status</label>

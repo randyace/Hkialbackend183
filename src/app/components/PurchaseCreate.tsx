@@ -95,6 +95,11 @@ export interface AccountOption {
   // now read this field for Corp/Agency and render HKD to 2 dp en-HK locale.
   creditBalanceHKD?: number;
   contactPerson?: string;
+  /** Target entity type for multi-entity contracts (Customer Account vs Company vs Travel Agency). */
+  entityType?: 'account' | 'company' | 'travel_agency';
+  entityKey?: string;
+  companyId?: number;
+  travelAgencyId?: number;
 }
 
 export interface PurchaseRecord {
@@ -107,6 +112,11 @@ export interface PurchaseRecord {
   accountNumber: string;
   primaryName: string;
   primaryEmail: string;
+  entityType?: 'account' | 'company' | 'travel_agency';
+  entityKey?: string;
+  accountId?: number;
+  companyId?: number;
+  travelAgencyId?: number;
   previousTier?: TierOrNone;
   newTier?: Tier;
   creditsAdded?: number;
@@ -303,7 +313,14 @@ export function PurchaseCreate({
   const availableAccounts  = accountsProp !== undefined ? accountsProp : MOCK_ACCOUNTS;
 
   // M32 — staff pick one product. Account reporting type is not the switch.
-  const [selectedProduct, setSelectedProduct] = useState<PurchaseProduct>('membership');
+  // When pre-filled with a Company or Travel Agency row, default to Promo batch
+  // since Membership is strictly for Customer Accounts.
+  const [selectedProduct, setSelectedProduct] = useState<PurchaseProduct>(() =>
+    initialAccount && (initialAccount.entityType === 'company' || initialAccount.entityType === 'travel_agency')
+      ? 'promo_batch'
+      : 'membership',
+  );
+  const [entityFilter, setEntityFilter] = useState<'all' | 'account' | 'company' | 'travel_agency'>('all');
   const [acctSearch, setAcctSearch]         = useState('');
   const [selectedAccount, setSelectedAccount] = useState<AccountOption | null>(initialAccount ?? null);
   const [selectedPackage, setSelectedPackage] = useState<PackageChoice | null>(null);
@@ -382,24 +399,39 @@ export function PurchaseCreate({
 
   // ── Filtered account list ───────────────────────────────────────────────────
 
-  const filteredAccounts = availableAccounts.filter(a => {
-    // M32 — account reporting type is a badge, not a purchase filter.
-    // 2026-07-12 round 6.2.134 — when parent owns search via onAccountSearch,
-    // skip local name filter (accounts prop is already the API result page).
-    // Standalone figma Make path keeps client-side filter; tokenize so
-    // "ssky yuen" matches reversed "YUEN SSKY".
+  const searchMatchedAccounts = availableAccounts.filter(a => {
     if (onAccountSearch) return true;
     const tokens = acctSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return tokens.length === 0 || tokens.every(t =>
       a.primaryName.toLowerCase().includes(t) ||
       a.accountNumber.toLowerCase().includes(t) ||
-      a.email.toLowerCase().includes(t),
+      a.email.toLowerCase().includes(t) ||
+      (a.contactPerson ?? '').toLowerCase().includes(t),
     );
   });
+
+  const companyOptionCount = searchMatchedAccounts.filter(a => a.entityType === 'company').length;
+  const agencyOptionCount = searchMatchedAccounts.filter(a => a.entityType === 'travel_agency').length;
+  const customerOptionCount = searchMatchedAccounts.filter(a => !a.entityType || a.entityType === 'account').length;
+  const hasOrgEntitiesInList =
+    availableAccounts.some(a => a.entityType === 'company' || a.entityType === 'travel_agency');
+
+  const filteredAccounts = searchMatchedAccounts.filter(a => {
+    const kind = a.entityType ?? 'account';
+    if (entityFilter === 'all') return true;
+    return kind === entityFilter;
+  });
+
+  const isOrgEntitySelected =
+    selectedAccount?.entityType === 'company' || selectedAccount?.entityType === 'travel_agency';
 
   const handleSelectAccount = (a: AccountOption) => {
     setSelectedAccount(a);
     setSelectedPackage(null); // reset package when account changes
+    if ((a.entityType === 'company' || a.entityType === 'travel_agency') && selectedProduct === 'membership') {
+      setSelectedProduct('promo_batch');
+      resetProductFields();
+    }
   };
 
   // ── Confirm handler ──────────────────────────────────────────────────────────
@@ -566,6 +598,13 @@ export function PurchaseCreate({
         accountNumber: record.accountNumber,
         primaryName: record.primaryName,
         primaryEmail: record.primaryEmail,
+        entityType: selectedAccount.entityType,
+        entityKey: selectedAccount.entityKey,
+        accountId: selectedAccount.entityType === 'company' || selectedAccount.entityType === 'travel_agency'
+          ? undefined
+          : selectedAccount.id,
+        companyId: selectedAccount.companyId,
+        travelAgencyId: selectedAccount.travelAgencyId,
         previousTier: record.previousTier,
         newTier: record.newTier,
         creditsAdded: record.creditsAdded,
@@ -621,30 +660,38 @@ export function PurchaseCreate({
             <SectionHeader num={1} title="Select Account" done={!!selectedAccount} />
 
             <div className="flex flex-wrap gap-2 mb-4" data-testid="purchase-product-picker">
-              {PURCHASE_PRODUCTS.map(prod => (
-                <button
-                  key={prod.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedProduct(prod.id);
-                    resetProductFields();
-                  }}
-                  className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
-                    selectedProduct === prod.id
-                      ? 'bg-[#0f2942] text-white border-[#0f2942]'
-                      : 'text-gray-600 border-gray-300 hover:border-gray-400 bg-white'
-                  }`}
-                >
-                  {prod.label}
-                </button>
-              ))}
+              {PURCHASE_PRODUCTS.map(prod => {
+                const disabledForOrg = prod.id === 'membership' && isOrgEntitySelected;
+                return (
+                  <button
+                    key={prod.id}
+                    type="button"
+                    disabled={disabledForOrg}
+                    title={disabledForOrg ? 'Membership packages are for individual customer accounts only' : undefined}
+                    onClick={() => {
+                      if (disabledForOrg) return;
+                      setSelectedProduct(prod.id);
+                      resetProductFields();
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
+                      selectedProduct === prod.id
+                        ? 'bg-[#0f2942] text-white border-[#0f2942]'
+                        : disabledForOrg
+                          ? 'text-gray-300 border-gray-200 bg-gray-50 cursor-not-allowed'
+                          : 'text-gray-600 border-gray-300 hover:border-gray-400 bg-white'
+                    }`}
+                  >
+                    {prod.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Search */}
             <div className="relative mb-4">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <Input
-                placeholder="Search by name, account number or email..."
+                placeholder="Search by name, company, agency, account number or email..."
                 value={acctSearch}
                 onChange={e => {
                   const value = e.target.value;
@@ -660,13 +707,39 @@ export function PurchaseCreate({
               )}
             </div>
 
+            {hasOrgEntitiesInList && (
+              <div className="flex flex-wrap gap-1.5 mb-3" data-testid="purchase-entity-filter">
+                {([
+                  { id: 'all', label: `All (${searchMatchedAccounts.length})` },
+                  { id: 'account', label: `Customers (${customerOptionCount})` },
+                  { id: 'company', label: `Companies (${companyOptionCount})` },
+                  { id: 'travel_agency', label: `Travel Agencies (${agencyOptionCount})` },
+                ] as const).map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setEntityFilter(tab.id)}
+                    className={`px-2.5 py-1 rounded-md text-xs transition-colors ${
+                      entityFilter === tab.id
+                        ? 'bg-slate-800 text-white font-medium'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Account list */}
             <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
               {filteredAccounts.map(a => {
-                const isSel = selectedAccount?.accountNumber === a.accountNumber;
+                const optionKey = a.entityKey ?? a.accountNumber;
+                const selectedKey = selectedAccount ? (selectedAccount.entityKey ?? selectedAccount.accountNumber) : null;
+                const isSel = selectedKey === optionKey;
                 return (
                   <div
-                    key={a.accountNumber}
+                    key={optionKey}
                     onClick={() => handleSelectAccount(a)}
                     className={`flex items-center justify-between p-3 rounded-xl border-2 cursor-pointer transition-all ${
                       isSel
@@ -688,14 +761,24 @@ export function PurchaseCreate({
                           {a.accountNumber}
                           {a.purchaseCategory !== 'Individual' && a.contactPerson
                             ? ` · ${a.contactPerson}`
-                            : ` · ${a.email}`}
+                            : (a.email ? ` · ${a.email}` : '')}
                         </p>
                       </div>
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <CategoryBadge cat={a.purchaseCategory} />
+                      {a.entityType === 'company' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700">
+                          <Building2 className="w-3 h-3" />Company
+                        </span>
+                      ) : a.entityType === 'travel_agency' ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-purple-100 text-purple-700">
+                          <Plane className="w-3 h-3" />Agency
+                        </span>
+                      ) : (
+                        <CategoryBadge cat={a.purchaseCategory} />
+                      )}
                       {a.creditBalanceHKD != null ? (
-                        // Wallet HKD follows credit_facility (wrapper), not purchaseCategory.
+                        // Wallet HKD follows credit_facility (wrapper) / org shared wallet pool.
                         <p className="text-xs text-gray-400">
                           HKD {(a.creditBalanceHKD ?? 0).toLocaleString('en-HK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>

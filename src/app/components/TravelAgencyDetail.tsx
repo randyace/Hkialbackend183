@@ -394,7 +394,7 @@ export function TravelAgencyDetail({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
                 <label>Payment Method</label>
                 <select
@@ -407,18 +407,6 @@ export function TravelAgencyDetail({
                   <option value="On-Credit">On-Credit</option>
                   <option value="Monthly Invoice">Monthly Invoice</option>
                 </select>
-              </div>
-              <div>
-                <label>Discount Rate (%)</label>
-                <input
-                  type="number"
-                  value={formDiscountRate}
-                  onChange={(e) => setFormDiscountRate(Number(e.target.value))}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md"
-                  placeholder="0"
-                  min="0"
-                  max="100"
-                />
               </div>
               <div>
                 <label>Overdraft Limit (HKD)</label>
@@ -621,16 +609,18 @@ export function TravelAgencyDetail({
                     <div className="col-span-3">
                       <div className="flex items-center gap-2 mb-2 flex-wrap justify-end">
                         <ContractStatusBadge status={contract.status} />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-7 px-2"
-                          onClick={() => handleEditContract(contract)}
-                        >
-                          <Edit2 className="w-3 h-3 mr-1" />
-                          Edit
-                        </Button>
+                        {onSaveContract && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2"
+                            onClick={() => handleEditContract(contract)}
+                          >
+                            <Edit2 className="w-3 h-3 mr-1" />
+                            Edit
+                          </Button>
+                        )}
                         {onDeleteContract && (
                           <Button
                             type="button"

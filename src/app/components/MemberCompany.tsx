@@ -303,7 +303,6 @@ export function MemberCompany({ companies: companiesProp, onEditCompany, onCreat
                 <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Contact Person</th>
                 <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Contact Info</th>
                 <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Payment Method</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Discount</th>
                 <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Customers</th>
                 <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Status</th>
                 <th className="px-6 py-3 text-right text-xs text-gray-500 uppercase tracking-wider">Actions</th>
@@ -334,9 +333,6 @@ export function MemberCompany({ companies: companiesProp, onEditCompany, onCreat
                     <Badge className={getPaymentColor(company.paymentMethod)}>
                       {company.paymentMethod}
                     </Badge>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600">
-                    {company.discountRate}%
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">{company.customerCount}</td>
                   <td className="px-6 py-4 whitespace-nowrap">

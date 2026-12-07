@@ -347,7 +347,6 @@ export function TravelAgency({
                       }>
                         {agency.paymentMethod}
                       </Badge>
-                      <p className="text-xs text-gray-600 mt-2">Discount: {agency.discountRate}%</p>
                     </td>
                     <td className="px-4 py-4">
                       <div className="space-y-1 min-w-[160px]">

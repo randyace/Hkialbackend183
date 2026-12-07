@@ -1285,14 +1285,8 @@ export function CreateBooking({
     setUseMembershipPsFree(false);
     setLdUnitsRequested(0);
 
-    const agencyRate = Number(
-      selectedAccount?.travel_agency?.[0]?.discount_rate ?? NaN,
-    );
-    if (Number.isFinite(agencyRate) && agencyRate > 0) {
-      setAccountDiscountPct(Math.max(0, Math.min(100, Math.round(agencyRate))));
-    } else {
-      setAccountDiscountPct('');
-    }
+    // Static travel_agencies.discount_rate is retired in favour of dated Discount Contracts.
+    setAccountDiscountPct('');
   }, [selectedAccount, accountType]);
 
   useEffect(() => {
@@ -2693,9 +2687,6 @@ export function CreateBooking({
                     <Building2 className="w-3.5 h-3.5 text-gray-400" />
                     <span className="font-medium">{selectedAccount.travel_agency[0].agency_name}</span>
                     <span className="text-xs text-gray-500">({selectedAccount.travel_agency[0].agency_code})</span>
-                    {typeof selectedAccount.travel_agency[0].discount_rate === 'number' && (
-                      <Badge className="ml-2 bg-green-100 text-green-800 text-xs px-1.5 py-0">{Number(selectedAccount.travel_agency[0].discount_rate)}% off</Badge>
-                    )}
                   </div>
                 ) : (
                   <div className="w-full px-3 py-2 border border-dashed border-gray-300 rounded-md text-sm bg-gray-50 text-gray-500 italic">
