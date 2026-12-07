@@ -843,7 +843,17 @@ export interface CreateBookingProps {
      * service name. Wrapper applies these to live preview + POST overrides.
      */
     itemOverrides: Record<string, { unitPrice: string; discount: string; remarks: string }>;
+    previewDateTime?: string;
   }) => void;
+  /** Active dated Discount Contracts resolved for the selected account (personal or inherited from Company / TravelAgency). */
+  activeDiscountContracts?: Array<{
+    id: number;
+    contract_no: string;
+    name: string | null;
+    summary: string;
+    start_date?: string | null;
+    end_date?: string | null;
+  }>;
   /**
    * 2026-06-08 round 6.2.8 — bookable items price map from
    * `GET /api/bookable-items`. Used by Add New Item search to show DB prices.
@@ -1218,6 +1228,7 @@ export function CreateBooking({
   showTravelAgency: showTravelAgencyProp,
   showAccountCredit: showAccountCreditProp,
   showCompanyName: showCompanyNameProp,
+  activeDiscountContracts: activeDiscountContractsProp,
 }: CreateBookingProps) {
   /** Earliest selectable calendar day for new bookings (HKT today, inclusive). */
   const minBookingDateYmd = hktTodayYmd();
@@ -1788,6 +1799,7 @@ export function CreateBooking({
         lastName: p?.lastName ?? '',
       })),
       itemOverrides,
+      previewDateTime: (visitDate || arrivalDate || '').trim() || undefined,
     });
   }, [
     hasLimousine,
@@ -1824,6 +1836,8 @@ export function CreateBooking({
     canUseFreeLd,
     canUseFreePs,
     itemOverrides,
+    visitDate,
+    arrivalDate,
   ]);
 
   // ── Guest Search Focus ──────────────────────────────────────────────────────
@@ -1990,6 +2004,7 @@ export function CreateBooking({
   // label, green confirmation card) keep working.
   const rawSelectedAgency =
     selectedAccount?.travel_agency?.[0]
+    ?? (selectedAccount as any)?.linked_travel_agency
     ?? TRAVEL_AGENCY_LIST.find(a => a.code === selectedAgencyCode)
     ?? null;
   const selectedAgency = rawSelectedAgency
@@ -1997,14 +2012,22 @@ export function CreateBooking({
         name: (rawSelectedAgency as any).agency_name ?? (rawSelectedAgency as any).name,
         code: (rawSelectedAgency as any).agency_code ?? (rawSelectedAgency as any).code,
         discountRate: Number((rawSelectedAgency as any).discount_rate ?? (rawSelectedAgency as any).discountRate ?? 0),
-        // travel_agencies has no payment_method column — Agency bookings
-        // always default to On-Credit (credit balance). Mock list may still
-        // carry paymentMethod for standalone demos.
         paymentMethod: ((rawSelectedAgency as any).payment_method
           ?? (rawSelectedAgency as any).paymentMethod
-          ?? 'On-Credit') as PaymentMode,
+          ?? (selectedAccount as any)?.payment_method
+          ?? 'Upfront') as PaymentMode,
       }
     : null;
+  const activeDiscountContracts = activeDiscountContractsProp
+    ?? ((selectedAccount as any)?.capabilities?.discount_contracts as Array<{
+      id: number;
+      contract_no: string;
+      name: string | null;
+      summary: string;
+      start_date?: string | null;
+      end_date?: string | null;
+    }> | undefined)
+    ?? [];
 
   // Payment mode default follows wrapper options (settlement / credit
   // facility). Mock / standalone still defaults Agency to On-Credit.
@@ -2648,7 +2671,7 @@ export function CreateBooking({
         <Card className="p-6">
           <h2 className="mb-1">Account & Guest Information</h2>
           <p className="text-sm text-gray-500 mb-6">
-            Select account type and enter guest details. Agency accounts auto-apply their default discount rate.
+            Select account type and enter guest details. Active discount contracts apply automatically to eligible items.
           </p>
 
           {/* Account Type */}
@@ -2666,7 +2689,6 @@ export function CreateBooking({
                     {type === 'Agency' && <Plane className="w-5 h-5" />}
                   </div>
                   <span className="text-sm font-medium">{type}</span>
-                  {type === 'Agency' && <span className="text-xs text-green-600 flex items-center gap-1"><BadgePercent className="w-3 h-3" />Discount auto-applies</span>}
                 </button>
               ))}
             </div>
@@ -2682,11 +2704,11 @@ export function CreateBooking({
             <div className="mb-6 space-y-4">
               <div>
                 <label className="text-sm font-medium block" style={{ marginBottom: '10px' }}>Travel Agency</label>
-                {selectedAccount?.travel_agency?.[0] ? (
+                {selectedAgency ? (
                   <div className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm bg-gray-50 flex items-center gap-2 text-gray-700">
                     <Building2 className="w-3.5 h-3.5 text-gray-400" />
-                    <span className="font-medium">{selectedAccount.travel_agency[0].agency_name}</span>
-                    <span className="text-xs text-gray-500">({selectedAccount.travel_agency[0].agency_code})</span>
+                    <span className="font-medium">{selectedAgency.name}</span>
+                    {selectedAgency.code ? <span className="text-xs text-gray-500">({selectedAgency.code})</span> : null}
                   </div>
                 ) : (
                   <div className="w-full px-3 py-2 border border-dashed border-gray-300 rounded-md text-sm bg-gray-50 text-gray-500 italic">
@@ -2694,18 +2716,42 @@ export function CreateBooking({
                   </div>
                 )}
               </div>
-              {selectedAgency && (
-                <div className="rounded-lg border border-green-200 bg-green-50 p-4 flex items-start gap-3">
-                  <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              {selectedAgency && activeDiscountContracts.length === 0 && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 flex items-start gap-3">
+                  <Building2 className="w-5 h-5 text-slate-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-semibold text-green-800">Default Discount Automatically Applied</p>
-                    <p className="text-sm text-green-700 mt-0.5">
-                      <strong>{selectedAgency.name}</strong> ({selectedAgency.code}) — <strong>{selectedAgency.discountRate}%</strong> off
+                    <p className="text-sm font-semibold text-slate-800">Linked Travel Agency</p>
+                    <p className="text-sm text-slate-700 mt-0.5">
+                      <strong>{selectedAgency.name}</strong>
+                      {selectedAgency.code ? <> ({selectedAgency.code})</> : null}
                       {selectedAgency.paymentMethod ? <> · Payment: <strong>{selectedAgency.paymentMethod}</strong></> : null}
                     </p>
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Active Discount Contracts — shown for ANY account type (Individual, Corporate, Agency) when active */}
+          {activeDiscountContracts.length > 0 && (
+            <div
+              className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4 flex items-start gap-3"
+              data-testid="create-booking-discount-contract-banner"
+            >
+              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-green-800">Discount Contract Automatically Applied</p>
+                {activeDiscountContracts.map((dc) => (
+                  <p key={dc.id} className="text-sm text-green-700">
+                    <strong>{dc.contract_no}</strong>
+                    {dc.name ? <> — {dc.name}</> : null}
+                    {dc.summary ? <> ({dc.summary})</> : null}
+                    {selectedAgency?.paymentMethod && showTravelAgency ? (
+                      <> · Payment: <strong>{selectedAgency.paymentMethod}</strong></>
+                    ) : null}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
           {/* Credit card — credit facility / numbers, not Agency type (D2 / D6). */}
@@ -2990,14 +3036,14 @@ export function CreateBooking({
                     const n = Number(raw);
                     if (Number.isFinite(n)) setAccountDiscountPct(Math.max(0, Math.min(100, n)));
                   }}
-                  placeholder={selectedAgency ? `${selectedAgency.discountRate}% (Agency Default)` : '0'}
+                  placeholder="0"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
                 <span className="text-sm text-gray-500">%</span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                {selectedAgency
-                  ? <>Default {selectedAgency.discountRate}% (Agency){accountDiscountPct !== '' && <> · override {accountDiscountPct}%</>}</>
+                {activeDiscountContracts.length > 0
+                  ? <>Active discount contract applies automatically — enter % only to override with a flat discount{accountDiscountPct !== '' && <> · override {accountDiscountPct}%</>}</>
                   : showMembershipBenefits
                     ? <>Optional staff override only — members use free LD / PS upgrade benefits, not a tier %</>
                     : <>Optional staff override{accountDiscountPct !== '' && <> · {accountDiscountPct}%</>}</>}
