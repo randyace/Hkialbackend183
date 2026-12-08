@@ -296,7 +296,10 @@ export interface BookingDetailFullProps extends BookingDetailProps {
     code: string;
     discountType: 'percentage' | 'fixed';
     discountValue: number | string;
+    freeSessions?: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
   }>;
+  onAddPromoByCode?: (code: string) => Promise<void> | void;
   /**
    * Optional wrapper-owned membership eligibility. Omitted in standalone
    * Figma previews so the legacy checkbox defaults remain unchanged.
@@ -645,7 +648,7 @@ export function resolveCancelBookingAction(
   return { label: 'Cancel Booking' };
 }
 
-export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
+export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
  showTransit = true, // 2026-08-19 — round 6.2.169 task 8 (Cirium flight poll). figma-ui consumes the 4 flight-change props from the wrapper.
  pendingChanges = [], onRefreshFlight, onResolvePendingChange, refreshing = false, flightLastCheckedLabel = null, fieldErrors, scheduleLocked = false, onUnlockSchedule, originalVisitDate, originalVisitTime }: BookingDetailFullProps) {
   const auth = useAuthContextOptional();
@@ -2318,24 +2321,55 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                  Always-on header chip when booking.promoCode?.code is set.
                  Renders the code (font-mono) + the discount hint (-15% for
                  percentage; "Free bookings" for fixed+discountValue 0). ── */}
-            {booking.promoCode?.code && (
-              <Badge
-                data-testid="booking-header-promo-chip"
-                className="bg-indigo-100 text-indigo-800 border border-indigo-200"
-              >
-                <Tag className="w-3 h-3 mr-1" />
-                <span className="font-mono">{booking.promoCode.code}</span>
-                {booking.promoCode.discountType === 'percentage'
-                  ? <span className="ml-1">−{booking.promoCode.discountValue}%</span>
-                  : (booking.promoCode.freeSessions != null && booking.promoCode.freeSessions > 0)
-                      || Number(booking.promoCode.discountValue) === 0
-                    ? <span className="ml-1">
-                        Free lounge · −{booking.promoCode.freeSessions ?? 1} LD fee
-                        {(booking.promoCode.freeSessions ?? 1) !== 1 ? 's' : ''}
-                      </span>
-                    : null}
-              </Badge>
-            )}
+            {(() => {
+              const headerPromos =
+                Array.isArray((booking as { promoCodes?: Array<{
+                  id: number;
+                  code: string;
+                  discountType?: string;
+                  discountValue?: number | string;
+                  freeSessions?: number | null;
+                  freeProduct?: string | null;
+                }> }).promoCodes) && (booking as { promoCodes: unknown[] }).promoCodes.length > 0
+                  ? (booking as { promoCodes: Array<{
+                      id: number;
+                      code: string;
+                      discountType?: string;
+                      discountValue?: number | string;
+                      freeSessions?: number | null;
+                      freeProduct?: string | null;
+                    }> }).promoCodes
+                  : booking.promoCode?.code
+                    ? [booking.promoCode as {
+                        id?: number;
+                        code: string;
+                        discountType?: string;
+                        discountValue?: number | string;
+                        freeSessions?: number | null;
+                        freeProduct?: string | null;
+                      }]
+                    : [];
+              return headerPromos.map((pc, idx) => (
+                <Badge
+                  key={pc.id ?? pc.code}
+                  data-testid={idx === 0 ? 'booking-header-promo-chip' : `booking-header-promo-chip-${idx}`}
+                  className="bg-indigo-100 text-indigo-800 border border-indigo-200"
+                >
+                  <Tag className="w-3 h-3 mr-1" />
+                  <span className="font-mono">{pc.code}</span>
+                  {pc.discountType === 'percentage'
+                    ? <span className="ml-1">−{pc.discountValue}%</span>
+                    : (pc.freeSessions != null && pc.freeSessions > 0)
+                        || Number(pc.discountValue) === 0
+                      ? <span className="ml-1">
+                          {pc.freeProduct === 'premiere_suite'
+                            ? `Free PS · −${pc.freeSessions ?? 1} suite${(pc.freeSessions ?? 1) !== 1 ? 's' : ''}`
+                            : `Free lounge · −${pc.freeSessions ?? 1} LD fee${(pc.freeSessions ?? 1) !== 1 ? 's' : ''}`}
+                        </span>
+                      : null}
+                </Badge>
+              ));
+            })()}
             {(booking.refundStatus === 'pending_amount' || booking.refundStatus === 'due') && (
               <span
                 data-testid="booking-header-pending-refund"
@@ -5096,6 +5130,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
             formData={formData}
             onFormChange={onFormChange}
             promoCodeOptions={promoCodeOptions}
+            onAddPromoByCode={onAddPromoByCode}
             membershipControls={membershipControls}
           />
 

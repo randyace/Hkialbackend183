@@ -27,6 +27,7 @@ import {
 } from '../../../../../lib/pricing/priceOverrides';
 import {
   maxSelectableMembershipQuota,
+  multiPromoCoveredLdCount,
   promoCoveredGuestCount,
 } from '../../../../../lib/promoMembershipOverlap';
 import { upsertCatalogSelection } from '../../../../../lib/addons/bookingAddonCatalog';
@@ -701,10 +702,12 @@ export interface CreateBookingProps {
    * Without this prop the view keeps a local mock apply path.
    */
   onApplyPromo?: (code: string) => void | Promise<void>;
-  /** Clear the applied promo (wrapper-owned when `onApplyPromo` is set). */
+  /** Clear all applied promos (wrapper-owned when `onApplyPromo` is set). */
   onClearPromo?: () => void;
+  /** Remove a specific promo code from the applied list (up to 4 simultaneous codes). */
+  onRemovePromo?: (codeOrId: string | number) => void;
   /**
-   * Wrapper-owned applied promo. Used when `onApplyPromo` is provided.
+   * Wrapper-owned applied promo (primary / 1st code for back-compat).
    * `benefit` is the secondary line (e.g. "15% off" or "Free lounge · …").
    */
   promoApplied?: {
@@ -712,9 +715,22 @@ export interface CreateBookingProps {
     label: string;
     discountPct: number;
     benefit?: string;
+    promoCodeId?: number | null;
     promoType?: string;
     freeSessions?: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
   } | null;
+  /** Up to 4 simultaneously applied promo codes (Version 3). */
+  promosApplied?: Array<{
+    code: string;
+    label: string;
+    discountPct: number;
+    benefit?: string;
+    promoCodeId?: number | null;
+    promoType?: string;
+    freeSessions?: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
+  }>;
   /** Wrapper-owned validate error string. */
   promoError?: string;
   /** Disable Apply while the wrapper's validate request is in flight. */
@@ -1176,7 +1192,9 @@ export function CreateBooking({
   selectedAccount = null,
   onApplyPromo,
   onClearPromo,
+  onRemovePromo,
   promoApplied: promoAppliedProp,
+  promosApplied: promosAppliedProp,
   promoError: promoErrorProp,
   promoValidating = false,
   selectedAddonKeys = [],
@@ -1247,15 +1265,26 @@ export function CreateBooking({
   // `onApplyPromo` (standalone / mock). Production admin CreateBooking
   // always passes onApplyPromo + controlled promoApplied/promoError so
   // validate → promo_code_id lives in the wrapper (round 6.2.148).
-  const [localPromoApplied, setLocalPromoApplied] = useState<{
+  const [localPromosApplied, setLocalPromosApplied] = useState<Array<{
     code: string;
     label: string;
     discountPct: number;
     benefit?: string;
-  } | null>(null);
+    promoCodeId?: number | null;
+    promoType?: string;
+    freeSessions?: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
+  }>>([]);
   const [localPromoError, setLocalPromoError] = useState('');
   const isPromoControlled = typeof onApplyPromo === 'function';
-  const promoApplied = isPromoControlled ? (promoAppliedProp ?? null) : localPromoApplied;
+  const promosApplied = isPromoControlled
+    ? (Array.isArray(promosAppliedProp)
+        ? promosAppliedProp
+        : promoAppliedProp
+          ? [promoAppliedProp]
+          : [])
+    : localPromosApplied;
+  const promoApplied = promosApplied[0] ?? (isPromoControlled ? (promoAppliedProp ?? null) : null);
   const promoError = isPromoControlled ? (promoErrorProp ?? '') : localPromoError;
   const [accountRemark, setAccountRemark] = useState('');
   const [isAdHoc, setIsAdHoc] = useState(false);
@@ -1451,12 +1480,15 @@ export function CreateBooking({
         bookingIncludesPremiereSuite,
       )
     : 0;
-  const promoCovered = promoCoveredGuestCount({
-    totalGuests: vipLD,
-    freeSessions: promoApplied?.freeSessions,
-    discountType: promoApplied?.promoType === 'Free bookings' ? 'fixed' : 'percentage',
-    discountValue: promoApplied?.discountPct,
-  });
+  const promoCovered = multiPromoCoveredLdCount(
+    vipLD,
+    promosApplied.map((p) => ({
+      freeSessions: p.freeSessions,
+      freeProduct: p.freeProduct,
+      discountType: p.promoType === 'Free bookings' ? 'fixed' : 'percentage',
+      discountValue: p.discountPct,
+    })),
+  );
   const maxLdUnits = vipLD > 0
     ? maxSelectableMembershipQuota({
         availableQuota: selectedAccount?.ld_entries_remaining,
@@ -2188,27 +2220,41 @@ export function CreateBooking({
       }
       return;
     }
-    if (isPromoControlled) {
-      void onApplyPromo?.(code);
+    if (promosApplied.length >= 4) {
+      if (!isPromoControlled) {
+        setLocalPromoError('A maximum of 4 promo codes can be applied per booking.');
+      }
       return;
     }
-    setLocalPromoApplied({
-      code,
-      label: code,
-      discountPct: 10,
-      benefit: '10% off',
-    });
+    if (isPromoControlled) {
+      void Promise.resolve(onApplyPromo?.(code)).then(() => {
+        setPromoInput('');
+      });
+      return;
+    }
+    if (localPromosApplied.some((p) => p.code === code)) {
+      setLocalPromoError('This promo code has already been applied.');
+      return;
+    }
+    setLocalPromosApplied((prev) => [
+      ...prev,
+      {
+        code,
+        label: code,
+        discountPct: 10,
+        benefit: '10% off',
+      },
+    ]);
     setLocalPromoError('');
     setPromoInput('');
   };
 
-  // Clear input after a successful controlled apply so re-open of the
-  // entry field starts blank if the user later removes the code.
+  // Clear input whenever controlled applied promos list grows.
   useEffect(() => {
-    if (isPromoControlled && promoApplied) {
+    if (isPromoControlled && promosApplied.length > 0) {
       setPromoInput('');
     }
-  }, [isPromoControlled, promoApplied]);
+  }, [isPromoControlled, promosApplied.length]);
 
   // ─── Validation ──────────────────────────────────────────────────────────────
   // Round 6.2.31 (2026-06-10) — capacity chip now matches the
@@ -4550,76 +4596,99 @@ export function CreateBooking({
             8. PROMOTION / REDEMPTION CODE
             ════════════════════════════════════════ */}
         <Card className="p-6" data-testid="create-account-promo-code-card">
-          <h2 className="mb-1">Promotion / Redemption Code</h2>
+          <div className="flex items-center justify-between mb-1">
+            <h2>Promotion / Redemption Code</h2>
+            <span className="text-xs font-medium text-gray-500">
+              {promosApplied.length} / 4 applied
+            </span>
+          </div>
           <p className="text-sm text-gray-500 mb-4">
-            Apply a promo or redemption code to this booking.
+            Apply up to 4 promo or redemption codes to this booking (multiple Free Booking codes stack; at most 1 percentage discount code).
           </p>
-            <div data-testid="create-account-promo-code">
-              <label className="text-sm font-medium block" style={{ marginBottom: '10px' }}>Promo / Redemption Code</label>
-          {promoApplied ? (
-            <div className="flex items-center justify-between p-3 rounded-lg border border-green-200 bg-green-50">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Tag className="w-5 h-5 text-green-600 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-green-800 truncate">{promoApplied.code}</p>
-                  <p className="text-xs text-green-600">
-                    {promoApplied.benefit
-                      ?? (promoApplied.promoType === 'Free bookings'
-                        ? `Free lounge · deduction of ${promoApplied.freeSessions ?? 1} LD fee${(promoApplied.freeSessions ?? 1) !== 1 ? 's' : ''}`
-                        : `${promoApplied.discountPct}% off`)}
-                  </p>
+          <div data-testid="create-account-promo-code" className="space-y-3">
+            <label className="text-sm font-medium block">Promo / Redemption Code</label>
+            {promosApplied.length > 0 && (
+              <div className="space-y-2">
+                {promosApplied.map((item) => (
+                  <div
+                    key={item.promoCodeId ?? item.code}
+                    className="flex items-center justify-between p-3 rounded-lg border border-green-200 bg-green-50"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Tag className="w-5 h-5 text-green-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-green-800 truncate">{item.code}</p>
+                        <p className="text-xs text-green-600">
+                          {item.benefit
+                            ?? (item.promoType === 'Free bookings'
+                              ? item.freeProduct === 'premiere_suite'
+                                ? `Free Premiere Suite · deduction of ${item.freeSessions ?? 1} PS suite${(item.freeSessions ?? 1) !== 1 ? 's' : ''}`
+                                : `Free lounge · deduction of ${item.freeSessions ?? 1} LD fee${(item.freeSessions ?? 1) !== 1 ? 's' : ''}`
+                              : `${item.discountPct}% off`)}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-green-700 hover:text-red-600 shrink-0"
+                      onClick={() => {
+                        if (isPromoControlled) {
+                          if (onRemovePromo) {
+                            onRemovePromo(item.promoCodeId ?? item.code);
+                          } else {
+                            onClearPromo?.();
+                          }
+                        } else {
+                          setLocalPromosApplied((prev) => prev.filter((p) => p.code !== item.code));
+                        }
+                        toast.info(`Promotion code "${item.code}" removed.`);
+                      }}
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {promosApplied.length < 4 && (
+              <div className="space-y-2">
+                <div className="flex gap-3">
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={e => {
+                      setPromoInput(e.target.value.toUpperCase());
+                      if (!isPromoControlled) setLocalPromoError('');
+                    }}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleApplyPromo();
+                      }
+                    }}
+                    placeholder={promosApplied.length > 0 ? 'Add another code (max 4)…' : 'e.g. SUMMER2024'}
+                    disabled={promoValidating}
+                    className={`flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 ${promoError ? 'border-red-400' : 'border-gray-300'}`}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleApplyPromo}
+                    disabled={promoValidating}
+                  >
+                    {promoValidating ? 'Checking…' : 'Apply'}
+                  </Button>
                 </div>
+                {promoError && <p className="text-xs text-red-600 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{promoError}</p>}
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                    className="text-green-700 hover:text-red-600 shrink-0"
-                onClick={() => {
-                  if (isPromoControlled) {
-                    onClearPromo?.();
-                  } else {
-                    setLocalPromoApplied(null);
-                  }
-                  toast.info('Promotion code removed.');
-                }}
-              >
-                <X className="w-4 h-4" />
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex gap-3">
-                <input
-                  type="text"
-                  value={promoInput}
-                  onChange={e => {
-                    setPromoInput(e.target.value.toUpperCase());
-                    if (!isPromoControlled) setLocalPromoError('');
-                  }}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleApplyPromo();
-                    }
-                  }}
-                  placeholder="e.g. SUMMER2024"
-                  disabled={promoValidating}
-                  className={`flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-300 ${promoError ? 'border-red-400' : 'border-gray-300'}`}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleApplyPromo}
-                  disabled={promoValidating}
-                >
-                  {promoValidating ? 'Checking…' : 'Apply'}
-                </Button>
-              </div>
-              {promoError && <p className="text-xs text-red-600 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{promoError}</p>}
-            </div>
-          )}
-            </div>
+            )}
+            {promosApplied.length >= 4 && promoError && (
+              <p className="text-xs text-red-600 flex items-center gap-1"><AlertCircle className="w-3 h-3" />{promoError}</p>
+            )}
+          </div>
 
         </Card>
 

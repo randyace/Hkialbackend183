@@ -428,6 +428,7 @@ export interface BookingFormData {
   // `promoCodeId` from `mapBookingFromApi.promoCodeId` and
   // let the legacy field stay empty.
   promoCodeId?: number | null;
+  promoCodeIds?: number[];
   promoCode?: string;
   promoDiscountPct?: number;
   accountRemark?: string;
@@ -600,6 +601,7 @@ const MOCK_BOOKING_FORM: BookingFormData = {
   // wrapper's `bookingToFormData` seeds it from
   // `booking.promoCode?.code ?? ''` on real bookings).
   promoCodeId: null,
+  promoCodeIds: [],
 };
 
 // ── VIP/NFG completeness gate helpers (round 6.2.65) ──────────────────────────

@@ -17,11 +17,11 @@
  * around line 687-749 (Card "Account Settings"). Now extracted.
  */
 
-import { useEffect } from 'react';
-import { Award, Minus, Plus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Award, Minus, Plus, Tag, X } from 'lucide-react';
 import {
   maxSelectableMembershipQuota,
-  promoCoveredGuestCount,
+  multiPromoCoveredLdCount,
 } from '../../../../../../../lib/promoMembershipOverlap';
 import { Card } from '../../ui/card';
 import {
@@ -31,7 +31,10 @@ import type {
   BookingFormData, EditMembershipTier, EditBookingChannel,
 } from '../BookingEditView';
 
-export function hasEditPromoCodeApplied(formData: Pick<BookingFormData, 'promoCodeId' | 'promoCode'>): boolean {
+export function hasEditPromoCodeApplied(formData: Pick<BookingFormData, 'promoCodeId' | 'promoCodeIds' | 'promoCode'>): boolean {
+  if (Array.isArray(formData.promoCodeIds) && formData.promoCodeIds.length > 0) {
+    return true;
+  }
   if (formData.promoCodeId != null && Number.isFinite(Number(formData.promoCodeId))) {
     return true;
   }
@@ -56,7 +59,9 @@ export interface EditSectionAccountInfoProps {
     discountType: 'percentage' | 'fixed';
     discountValue: number | string;
     freeSessions?: number | null;
+    freeProduct?: 'lounge_deluxe' | 'premiere_suite' | string | null;
   }>;
+  onAddPromoByCode?: (code: string) => Promise<void> | void;
   /**
    * Wrapper-owned membership eligibility. When omitted, standalone Figma
    * previews retain the legacy checkbox behavior.
@@ -129,21 +134,37 @@ export function EditSectionAccountInfo({
   formData,
   onFormChange,
   promoCodeOptions = [],
+  onAddPromoByCode,
   membershipControls,
 }: EditSectionAccountInfoProps) {
-  const selectedPromo = formData.promoCodeId != null
-    ? promoCodeOptions.find((o) => o.id === formData.promoCodeId)
-    : undefined;
+  const [typedCode, setTypedCode] = useState('');
+  const [addingCode, setAddingCode] = useState(false);
+
+  const selectedIds: number[] = (() => {
+    if (Array.isArray(formData.promoCodeIds)) {
+      return formData.promoCodeIds.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+    }
+    if (formData.promoCodeId != null && Number.isFinite(Number(formData.promoCodeId))) {
+      return [Number(formData.promoCodeId)];
+    }
+    return [];
+  })();
+
+  const selectedPromos = selectedIds
+    .map((id) => promoCodeOptions.find((o) => o.id === id) ?? {
+      id,
+      code: id === formData.promoCodeId && formData.promoCode ? formData.promoCode : `Promo #${id}`,
+      discountType: 'fixed' as const,
+      discountValue: 0,
+      freeSessions: 1,
+      freeProduct: 'lounge_deluxe',
+    });
+
   const totalLdGuests = Math.max(0, Math.trunc(formData.vipPassengersInLoungeDeluxe ?? 0));
   const eligibleSlots = membershipControls !== undefined
     ? (membershipControls.canUseLdFree ? (membershipControls.maxLdUnits ?? 1) : 0)
     : 1;
-  const promoCovered = promoCoveredGuestCount({
-    totalGuests: totalLdGuests,
-    freeSessions: selectedPromo?.freeSessions,
-    discountType: selectedPromo?.discountType,
-    discountValue: selectedPromo?.discountValue,
-  });
+  const promoCovered = multiPromoCoveredLdCount(totalLdGuests, selectedPromos);
   // LD VIP seats drive free-lounge promo overlap. When there are no LD
   // VIPs (e.g. PS-only + LD credit for 40%), promo coverage does not
   // shrink membership slots.
@@ -226,69 +247,142 @@ export function EditSectionAccountInfo({
           />
         </div>
         <div>
-          <label className="block text-sm text-gray-600 mb-[10px]">Promo Code</label>
-          {promoCodeOptions.length > 0 ? (
-            // 2026-06-29 (round 6.2.80, Bug #6 / Pilot 2 Bug 3) —
-            // real FK picker. The wrapper's `handleMasterSave`
-            // forwards `formData.promoCodeId` as the top-level
-            // `promo_code_id` field in the PUT body; the
-            // backend's `BookingController::update` validator
-            // accepts it as `sometimes|nullable|exists:promo_codes,id`.
-            // Selecting "— None —" sets `promoCodeId: null` which
-            // clears the FK (mirrors the `status` / `payment_status`
-            // null-clear pattern at handleMasterSave:1171-1173).
-            <Select
-              value={formData.promoCodeId == null ? 'none' : String(formData.promoCodeId)}
-              onValueChange={v => {
-                const clearing = v === 'none';
-                onFormChange({
-                  promoCodeId: clearing ? null : Number(v),
-                  // Also seed the legacy `promoCode` STRING field
-                  // (the wrapper still writes the legacy nested
-                  // `advanced_details.account.promoApplied.code`
-                  // block for back-compat with pre-6.2.80 admin-
-                  // created bookings that used the text input).
-                  promoCode: clearing
-                    ? ''
-                    : (promoCodeOptions.find((o) => o.id === Number(v))?.code ?? ''),
-                  promoDiscountPct: clearing
-                    ? undefined
-                    : (() => {
-                        const opt = promoCodeOptions.find((o) => o.id === Number(v));
-                        if (!opt) return undefined;
-                        return opt.discountType === 'percentage'
-                          ? Number(opt.discountValue)
-                          : undefined;
-                      })(),
-                });
-              }}
-            >
-              <SelectTrigger><SelectValue placeholder="— Select —" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">— None —</SelectItem>
-                {promoCodeOptions.map((opt) => (
-                  <SelectItem key={opt.id} value={String(opt.id)}>
-                    {opt.code}
+          <div className="flex items-center justify-between mb-[10px]">
+            <label className="block text-sm text-gray-600">Promo Codes</label>
+            <span className="text-xs text-gray-400">{selectedIds.length} / 4</span>
+          </div>
+          {selectedPromos.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {selectedPromos.map((opt) => (
+                <span
+                  key={opt.id}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-green-50 border border-green-200 text-xs text-green-800"
+                >
+                  <Tag className="w-3 h-3 text-green-600" />
+                  <span className="font-mono font-medium">{opt.code}</span>
+                  <span className="text-green-600">
                     {opt.discountType === 'percentage'
-                      ? ` (−${opt.discountValue}%)`
-                      : ` (−HK$${opt.discountValue})`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            // Fallback for figma-ui standalone preview (no
-            // wrapper-loaded options). Render the legacy
-            // free-text input so the MOCK booking form stays
-            // self-previewable per INV-X1.
-            <input
-              type="text"
-              value={formData.promoCode ?? ''}
-              onChange={e => onFormChange({ promoCode: e.target.value.toUpperCase() })}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm uppercase"
-              placeholder="e.g. SUMMER2024"
-              disabled
-            />
+                      ? `(−${opt.discountValue}%)`
+                      : (opt.freeSessions ?? 0) > 0 || Number(opt.discountValue) === 0
+                        ? opt.freeProduct === 'premiere_suite'
+                          ? `(Free ${opt.freeSessions ?? 1} PS)`
+                          : `(Free ${opt.freeSessions ?? 1} LD)`
+                        : `(−HK$${opt.discountValue})`}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${opt.code}`}
+                    onClick={() => {
+                      const nextIds = selectedIds.filter((id) => id !== opt.id);
+                      const firstId = nextIds[0] ?? null;
+                      const firstOpt = firstId != null ? promoCodeOptions.find((o) => o.id === firstId) : undefined;
+                      onFormChange({
+                        promoCodeIds: nextIds,
+                        promoCodeId: firstId,
+                        promoCode: firstOpt?.code ?? '',
+                        promoDiscountPct:
+                          firstOpt?.discountType === 'percentage'
+                            ? Number(firstOpt.discountValue)
+                            : undefined,
+                      });
+                    }}
+                    className="ml-0.5 text-green-700 hover:text-red-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {selectedIds.length < 4 && (
+            <div className="space-y-2">
+              {onAddPromoByCode && (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={typedCode}
+                    onChange={(e) => setTypedCode(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && typedCode.trim()) {
+                        e.preventDefault();
+                        setAddingCode(true);
+                        Promise.resolve(onAddPromoByCode(typedCode.trim()))
+                          .then(() => setTypedCode(''))
+                          .finally(() => setAddingCode(false));
+                      }
+                    }}
+                    placeholder="Type promo code…"
+                    disabled={addingCode}
+                    className="flex-1 border border-gray-300 rounded-md px-2.5 py-1.5 text-xs uppercase"
+                  />
+                  <button
+                    type="button"
+                    disabled={addingCode || !typedCode.trim()}
+                    onClick={() => {
+                      if (!typedCode.trim()) return;
+                      setAddingCode(true);
+                      Promise.resolve(onAddPromoByCode(typedCode.trim()))
+                        .then(() => setTypedCode(''))
+                        .finally(() => setAddingCode(false));
+                    }}
+                    className="px-2.5 py-1.5 border border-gray-300 rounded-md text-xs font-medium bg-white hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {addingCode ? '…' : 'Apply'}
+                  </button>
+                </div>
+              )}
+              {promoCodeOptions.length > 0 ? (
+                <Select
+                  value="none"
+                  onValueChange={v => {
+                    if (v === 'none') return;
+                    const pickedId = Number(v);
+                    if (!Number.isFinite(pickedId) || selectedIds.includes(pickedId)) return;
+                    const nextIds = [...selectedIds, pickedId].slice(0, 4);
+                    const firstId = nextIds[0] ?? null;
+                    const firstOpt = firstId != null ? promoCodeOptions.find((o) => o.id === firstId) : undefined;
+                    onFormChange({
+                      promoCodeIds: nextIds,
+                      promoCodeId: firstId,
+                      promoCode: firstOpt?.code ?? '',
+                      promoDiscountPct:
+                        firstOpt?.discountType === 'percentage'
+                          ? Number(firstOpt.discountValue)
+                          : undefined,
+                    });
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="— Pick from active list —" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">— Pick from active list —</SelectItem>
+                    {promoCodeOptions
+                      .filter((opt) => !selectedIds.includes(opt.id))
+                      .map((opt) => (
+                        <SelectItem key={opt.id} value={String(opt.id)}>
+                          {opt.code}
+                          {opt.discountType === 'percentage'
+                            ? ` (−${opt.discountValue}%)`
+                            : (opt.freeSessions ?? 0) > 0 || Number(opt.discountValue) === 0
+                              ? opt.freeProduct === 'premiere_suite'
+                                ? ` (Free ${opt.freeSessions ?? 1} PS)`
+                                : ` (Free ${opt.freeSessions ?? 1} LD)`
+                              : ` (−HK$${opt.discountValue})`}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              ) : !onAddPromoByCode ? (
+                <input
+                  type="text"
+                  value={formData.promoCode ?? ''}
+                  onChange={e => onFormChange({ promoCode: e.target.value.toUpperCase() })}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm uppercase"
+                  placeholder="e.g. SUMMER2024"
+                  disabled
+                />
+              ) : null}
+            </div>
           )}
         </div>
         <div>

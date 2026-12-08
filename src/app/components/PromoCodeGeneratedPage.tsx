@@ -37,6 +37,7 @@ export interface GeneratedCodesData {
   mode: 'generate' | 'view';
   // Form fields forwarded on create so the wrapper can POST /promo-codes/batch.
   codeType?: 'Discount' | 'Free bookings';
+  freeProduct?: 'lounge_deluxe' | 'premiere_suite';
   amount?: number;
   useLimit?: number;
   reusable?: boolean;

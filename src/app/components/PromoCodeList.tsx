@@ -637,7 +637,11 @@ export function PromoCodeList({ codes: codesProp, isLoading, onCreate, onEdit, o
                                       <span className="text-blue-700">{batch.amount}% off</span>
                                     ) : (
                                       <span className="text-green-700">
-                                        {batch.amount} booking{batch.amount !== 1 ? 's' : ''} free
+                                        {batch.amount}{' '}
+                                        {(batch as { freeProduct?: string }).freeProduct === 'premiere_suite'
+                                          ? `Premiere Suite${batch.amount !== 1 ? 's' : ''}`
+                                          : `Lounge Deluxe booking${batch.amount !== 1 ? 's' : ''}`}{' '}
+                                        free
                                       </span>
                                     )}
                                   </p>

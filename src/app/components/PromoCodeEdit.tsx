@@ -110,6 +110,7 @@ export interface PromoCodeEditInitialData {
   prefix: string;
   codeCount: number;
   codeType: 'Discount' | 'Free bookings';
+  freeProduct?: 'lounge_deluxe' | 'premiere_suite';
   amount: number;
   useLimit: number;
   reusable: boolean;
@@ -227,6 +228,7 @@ export function PromoCodeEdit({
 
   // ── Form fields ──────────────────────────────────────────────────────────
   const [codeType, setCodeType]   = useState<'Discount' | 'Free bookings'>('Free bookings');
+  const [freeProduct, setFreeProduct] = useState<'lounge_deluxe' | 'premiere_suite'>('lounge_deluxe');
   const [amount, setAmount]       = useState<number>(1);
   const [useLimit, setUseLimit]   = useState<number>(1);
   const [reusable, setReusable]   = useState(false);
@@ -249,6 +251,7 @@ export function PromoCodeEdit({
       setPrefix(initialData.prefix);
       setCodeCount(initialData.codeCount);
       setCodeType(initialData.codeType);
+      setFreeProduct(initialData.freeProduct === 'premiere_suite' ? 'premiere_suite' : 'lounge_deluxe');
       setAmount(initialData.amount);
       setUseLimit(initialData.useLimit);
       setReusable(initialData.reusable);
@@ -358,6 +361,7 @@ export function PromoCodeEdit({
         mode: 'generate',
         // pass full form state through so container can call batch API
         codeType,
+        freeProduct: codeType === 'Free bookings' ? freeProduct : 'lounge_deluxe',
         amount,
         useLimit,
         reusable,
@@ -978,17 +982,41 @@ export function PromoCodeEdit({
             )}
 
             {codeType === 'Free bookings' && (
-              <div>
-                <label className="block text-sm" style={{ marginBottom: 10 }}>Number of Free Bookings *</label>
-                <Input
-                  type="number" min={1}
-                  value={amount}
-                  onChange={(e) => setAmount(Number(e.target.value))}
-                  placeholder="e.g. 1"
-                  required
-                />
-                <p className="text-xs text-gray-500 mt-1">Complimentary bookings granted per code use.</p>
-              </div>
+              <>
+                <div>
+                  <label className="block text-sm" style={{ marginBottom: 10 }}>Applicable Product *</label>
+                  <select
+                    value={freeProduct}
+                    onChange={(e) => setFreeProduct(e.target.value as 'lounge_deluxe' | 'premiere_suite')}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+                    data-testid="promo-free-product-select"
+                    required
+                  >
+                    <option value="lounge_deluxe">Lounge Deluxe Entry (HK$5,000 / VIP)</option>
+                    <option value="premiere_suite">Premiere Suite Booking (HK$18,000 / Suite, incl. 3 guests)</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {freeProduct === 'premiere_suite'
+                      ? 'Waives Premiere Suite base fee (HK$18,000 per suite, covering first 3 guests & 2 children).'
+                      : 'Waives Lounge Deluxe base entry fee (HK$5,000 per adult flying VIP).'}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-sm" style={{ marginBottom: 10 }}>Number of Free Bookings *</label>
+                  <Input
+                    type="number" min={1}
+                    value={amount}
+                    onChange={(e) => setAmount(Number(e.target.value))}
+                    placeholder="e.g. 1"
+                    required
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    {freeProduct === 'premiere_suite'
+                      ? 'Complimentary Premiere Suites granted per code use.'
+                      : 'Complimentary Lounge Deluxe entries granted per code use.'}
+                  </p>
+                </div>
+              </>
             )}
 
             <div>

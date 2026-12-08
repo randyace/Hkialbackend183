@@ -38,6 +38,7 @@ export interface CompanyEditProps {
   /** Normalized contracts from GET /companies/{id} — empty when none / create mode. */
   contracts?: Contract[] | null;
   onSave?: (data: Company) => void;
+  onEditContract?: (contract: Contract) => void;
   onBack: () => void;
   onCancel?: () => void;
   isSubmitting?: boolean;
@@ -68,6 +69,10 @@ interface ContactPerson {
 
 interface Contract {
   id: string;
+  source?: 'purchase' | 'travel-agency-contract';
+  sourceId?: number;
+  sourceType?: string | null;
+  travelAgencyId?: number | null;
   contractNumber: string;
   offerName: string;
   purchaseDate: string;
@@ -156,6 +161,7 @@ export function CompanyEdit({
   members,
   contracts,
   onSave,
+  onEditContract,
   onBack,
   onCancel,
   isSubmitting = false,
@@ -237,6 +243,10 @@ export function CompanyEdit({
   };
 
   const handleEditContract = (contract: Contract) => {
+    if (onEditContract) {
+      onEditContract(contract);
+      return;
+    }
     setEditingContract(contract);
     setEditForm({
       expiryDate: contract.expiryDate,
