@@ -59,13 +59,15 @@ export function buildManageInvoicesList(
     || master.paymentStatus === 'PaymentLinkPaid';
   const paid = bookingLooksPaid && !hasUnpaidPersistedInvoice(rows);
 
+  const baseTotal = Number.isFinite(master.totalAmount) ? master.totalAmount : 0;
+
   const virtual: InvoiceHistoryEntry = {
     id: VIRTUAL_MAIN_INVOICE_ID,
     invoiceNo: 'Booking Fee (Main Receipt)',
     invoiceType: 'booking',
     status: paid ? 'Paid' : 'Pending',
-    totalAmount: Number.isFinite(master.totalAmount) ? master.totalAmount : 0,
-    subtotal: Number.isFinite(master.totalAmount) ? master.totalAmount : 0,
+    totalAmount: baseTotal,
+    subtotal: baseTotal,
     discountAmount: 0,
     priceBreakdown: Array.isArray(master.priceBreakdown) ? master.priceBreakdown : [],
     sentAt: null,

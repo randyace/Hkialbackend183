@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Filter, Download, Eye, Edit2, Trash2, X, Clock, User, AlertCircle, Plane, Car, ShoppingBag, CreditCard, Mail, FileText, CheckCircle, XCircle, RotateCcw, UserCheck, DollarSign, BadgePercent, Building2, Info, Loader2, Gem } from 'lucide-react';
+import { Search, Filter, Download, Eye, Edit2, Trash2, X, Clock, User, AlertCircle, Plane, Car, ShoppingBag, CreditCard, Mail, FileText, CheckCircle, XCircle, RotateCcw, UserCheck, DollarSign, BadgePercent, Building2, Info, Loader2, Gem, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { BirthdayCakeBadge } from '../../../../ui/BirthdayCakeBadge';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
@@ -410,6 +410,9 @@ export interface BookingManagementProps {
   onRequestTypeFilterChange?: (value: string) => void;
   onDateFromChange?: (value: string) => void;
   onDateToChange?: (value: string) => void;
+  sortBy?: string | null;
+  sortDir?: 'asc' | 'desc';
+  onSortChange?: (field: string) => void;
   onPageChange?: (page: number) => void;
   onPrevPage?: () => void;
   onNextPage?: () => void;
@@ -459,6 +462,9 @@ export function BookingManagement({
   onRequestTypeFilterChange,
   onDateFromChange,
   onDateToChange,
+  sortBy: sortByProp,
+  sortDir: sortDirProp,
+  onSortChange,
   onPageChange,
   onPrevPage,
   onNextPage,
@@ -479,6 +485,8 @@ export function BookingManagement({
   const [internalDateTo, setInternalDateTo] = useState('');
   const [internalCurrentPage, setInternalCurrentPage] = useState(1);
   const [internalShowDemoInfo, setInternalShowDemoInfo] = useState(false);
+  const [internalSortBy, setInternalSortBy] = useState<string | null>(null);
+  const [internalSortDir, setInternalSortDir] = useState<'asc' | 'desc'>('desc');
 
   const searchTerm = searchTermProp ?? internalSearchTerm;
   const statusFilter = statusFilterProp ?? internalStatusFilter;
@@ -491,6 +499,8 @@ export function BookingManagement({
   const dateTo = dateToProp ?? internalDateTo;
   const currentPage = currentPageProp ?? internalCurrentPage;
   const showDemoInfo = showDemoInfoProp ?? internalShowDemoInfo;
+  const sortBy = sortByProp !== undefined ? sortByProp : internalSortBy;
+  const sortDir = sortDirProp ?? internalSortDir;
   const loading = loadingProp ?? isLoading ?? false;
   const deletingBookingId = deletingBookingIdProp ?? null;
 
@@ -507,6 +517,20 @@ export function BookingManagement({
   const dismissDemoInfo = () => {
     if (onDismissDemoInfo) onDismissDemoInfo();
     else setInternalShowDemoInfo(false);
+  };
+
+  const handleHeaderSort = (field: string) => {
+    if (onSortChange) {
+      onSortChange(field);
+      return;
+    }
+    if (internalSortBy === field) {
+      setInternalSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setInternalSortBy(field);
+      setInternalSortDir('asc');
+    }
+    setCurrentPage(1);
   };
 
   const itemsPerPage = itemsPerPageProp ?? 10;
@@ -604,18 +628,89 @@ export function BookingManagement({
         requestTypeFilter === 'all' || booking.requestType === requestTypeFilter;
       return matchesSearch && matchesStatus && matchesPaymentStatus && matchesRefundStatus && matchesBookingCategory && matchesDateRange && matchesRequestType;
     })
-  ).slice().sort((a, b) => b.id - a.id);
+  );
 
-  const localTotalPages = Math.ceil(filteredBookings.length / itemsPerPage);
+  const parseNumericAmount = (b: Booking): number => {
+    if (typeof b.finalAmountValue === 'number' && Number.isFinite(b.finalAmountValue)) {
+      return b.finalAmountValue;
+    }
+    const n = Number(String(b.amount ?? '').replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(n) ? n : -1;
+  };
+
+  const sortedBookings = isServerPaginated
+    ? filteredBookings
+    : filteredBookings.slice().sort((a, b) => {
+        if (!sortBy) return b.id - a.id;
+        const mult = sortDir === 'asc' ? 1 : -1;
+        let cmp = 0;
+        switch (sortBy) {
+          case 'booking_no':
+            cmp = a.bookingNo.localeCompare(b.bookingNo);
+            break;
+          case 'guest_name':
+            cmp = a.guestName.localeCompare(b.guestName);
+            break;
+          case 'suite': {
+            const psA = a.premiereSuites ?? 0;
+            const psB = b.premiereSuites ?? 0;
+            cmp = psA - psB;
+            if (cmp === 0) {
+              const ldA = (a.loungeDeluxeVip ?? 0) + (a.loungeDeluxeNonFlying ?? 0);
+              const ldB = (b.loungeDeluxeVip ?? 0) + (b.loungeDeluxeNonFlying ?? 0);
+              cmp = ldA - ldB;
+            }
+            break;
+          }
+          case 'flight_info': {
+            const dateA = a.dateTime.split(' ')[0] || '';
+            const dateB = b.dateTime.split(' ')[0] || '';
+            cmp = dateA.localeCompare(dateB);
+            if (cmp === 0) {
+              cmp = (a.flightTime || '').localeCompare(b.flightTime || '');
+            }
+            break;
+          }
+          case 'guests':
+            cmp = (a.numberOfGuests ?? 0) - (b.numberOfGuests ?? 0);
+            if (cmp === 0) {
+              cmp = (a.nonFlyingGuests ?? 0) - (b.nonFlyingGuests ?? 0);
+            }
+            break;
+          case 'services': {
+            const sA = (a.hasLimousine ? 1 : 0) + (a.hasShopping ? 1 : 0);
+            const sB = (b.hasLimousine ? 1 : 0) + (b.hasShopping ? 1 : 0);
+            cmp = sA - sB;
+            break;
+          }
+          case 'status':
+            cmp = a.status.localeCompare(b.status);
+            break;
+          case 'payment':
+            cmp = a.paymentStatus.localeCompare(b.paymentStatus);
+            break;
+          case 'amount':
+            cmp = parseNumericAmount(a) - parseNumericAmount(b);
+            break;
+          case 'updated_at':
+            cmp = (a.updatedAt || '').localeCompare(b.updatedAt || '');
+            break;
+          default:
+            return b.id - a.id;
+        }
+        return cmp !== 0 ? cmp * mult : b.id - a.id;
+      });
+
+  const localTotalPages = Math.ceil(sortedBookings.length / itemsPerPage);
   const localStartIndex = (currentPage - 1) * itemsPerPage;
   const localEndIndex = localStartIndex + itemsPerPage;
   const totalPages = totalPagesProp ?? localTotalPages;
-  const totalCount = totalCountProp ?? filteredBookings.length;
+  const totalCount = totalCountProp ?? sortedBookings.length;
   const startIndex = startIndexProp ?? localStartIndex;
   const endIndex = endIndexProp ?? localEndIndex;
   const paginatedBookings = isServerPaginated
-    ? filteredBookings
-    : filteredBookings.slice(localStartIndex, localEndIndex);
+    ? sortedBookings
+    : sortedBookings.slice(localStartIndex, localEndIndex);
 
   const renderPagination = () => {
     const pages: number[] = [];
@@ -870,16 +965,48 @@ export function BookingManagement({
           <table className="w-full">
             <thead className="bg-gray-50 border-b">
               <tr>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Booking No.</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Guest Name</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Suite</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Flight Info</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Guests</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Services</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Payment</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Amount</th>
-                <th className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider">Updated At</th>
+                {([
+                  { key: 'booking_no', label: 'Booking No.' },
+                  { key: 'guest_name', label: 'Guest Name' },
+                  { key: 'suite', label: 'Suite' },
+                  { key: 'flight_info', label: 'Flight Info' },
+                  { key: 'guests', label: 'Guests' },
+                  { key: 'services', label: 'Services' },
+                  { key: 'status', label: 'Status' },
+                  { key: 'payment', label: 'Payment' },
+                  { key: 'amount', label: 'Amount' },
+                  { key: 'updated_at', label: 'Updated At' },
+                ] as const).map((col) => {
+                  const isActive = sortBy === col.key;
+                  return (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      aria-sort={isActive ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      className="px-6 py-3 text-left text-xs text-gray-500 uppercase tracking-wider select-none"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleHeaderSort(col.key)}
+                        data-testid={`bookings-sort-${col.key}`}
+                        className={`inline-flex items-center gap-1.5 uppercase tracking-wider hover:text-gray-900 transition-colors cursor-pointer ${
+                          isActive ? 'text-gray-900 font-semibold' : 'text-gray-500 font-medium'
+                        }`}
+                      >
+                        <span>{col.label}</span>
+                        {isActive ? (
+                          sortDir === 'asc' ? (
+                            <ArrowUp className="w-3.5 h-3.5 text-gray-900 shrink-0" aria-hidden />
+                          ) : (
+                            <ArrowDown className="w-3.5 h-3.5 text-gray-900 shrink-0" aria-hidden />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3.5 h-3.5 text-gray-400 shrink-0" aria-hidden />
+                        )}
+                      </button>
+                    </th>
+                  );
+                })}
                 <th className="px-6 py-3 text-right text-xs text-gray-500 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>

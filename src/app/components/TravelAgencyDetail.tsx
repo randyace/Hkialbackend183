@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent, type ReactNode } from 'react';
 import { Card } from './ui/card';
 import { Button } from './ui/button';
-import { ArrowLeft, Save, FileText, Calendar, Edit2, AlertTriangle, CheckCircle, XCircle, Plus, Trash2, Loader2 } from 'lucide-react';
+import { ArrowLeft, Save, FileText, Calendar, Edit2, AlertTriangle, CheckCircle, XCircle, Plus, Trash2, Loader2, CreditCard } from 'lucide-react';
 import { Textarea } from './ui/textarea';
 import { Input } from './ui/input';
 import { StringDatePicker } from '../../../../ui/CustomDatePicker';
@@ -61,6 +61,7 @@ export interface Member {
   name: string;
   email: string;
   phone: string;
+  paymentMethod?: string;
   travelGroup?: string;
   memberType?: string;
   status: 'active' | 'inactive' | 'suspended';
@@ -105,6 +106,8 @@ export interface TravelAgencyDetailProps {
   onDeleteContract?: (contractId: string) => void;
   onAddContract?: () => void;
   onDeleteMember?: (memberId: number) => void;
+  onApplyPaymentMethodToMembers?: (paymentMethod: string) => void | Promise<void>;
+  isApplyingPaymentMethod?: boolean;
 }
 
 type BalanceStatus = 'critical' | 'low' | 'ok' | 'full' | 'depleted';
@@ -184,6 +187,8 @@ export function TravelAgencyDetail({
   onDeleteContract,
   onAddContract,
   onDeleteMember,
+  onApplyPaymentMethodToMembers,
+  isApplyingPaymentMethod = false,
 }: TravelAgencyDetailProps) {
   const contracts = contractsProp ?? [];
   const members = membersProp ?? [];
@@ -649,9 +654,38 @@ export function TravelAgencyDetail({
       {/* Agency Members Section (Only show when editing) */}
       {isEditMode && !isLoading && (
         <Card className="p-6">
-          <div className="mb-6">
-            <h2 className="text-lg font-semibold text-gray-900 mb-2">Agency Members</h2>
-            <p className="text-sm text-gray-600">All customer accounts associated with this travel agency</p>
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-gray-900 mb-2">Agency Members</h2>
+              <p className="text-sm text-gray-600">All customer accounts associated with this travel agency</p>
+            </div>
+            {onApplyPaymentMethodToMembers && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                disabled={isApplyingPaymentMethod || members.length === 0}
+                onClick={() => {
+                  void onApplyPaymentMethodToMembers(formPaymentMethod);
+                }}
+                data-testid="apply-agency-payment-method-to-members"
+                title={
+                  members.length === 0
+                    ? 'No agency members linked yet'
+                    : `Apply "${formPaymentMethod}" to all ${members.length} linked customer account(s)`
+                }
+              >
+                {isApplyingPaymentMethod ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <CreditCard className="w-4 h-4 mr-2" />
+                )}
+                {isApplyingPaymentMethod
+                  ? 'Applying…'
+                  : `Apply "${formPaymentMethod}" to All Members`}
+              </Button>
+            )}
           </div>
 
           {/* Members Summary */}
@@ -683,6 +717,7 @@ export function TravelAgencyDetail({
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Name</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Phone</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Payment Method</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Travel Group</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Member Type</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
@@ -695,7 +730,7 @@ export function TravelAgencyDetail({
               <tbody className="bg-white divide-y divide-gray-200">
                 {members.length === 0 ? (
                   <tr>
-                    <td colSpan={onDeleteMember ? 9 : 8} className="px-4 py-8 text-center text-sm text-gray-500">
+                    <td colSpan={onDeleteMember ? 10 : 9} className="px-4 py-8 text-center text-sm text-gray-500">
                       No members linked to this agency yet.
                     </td>
                   </tr>
@@ -710,6 +745,13 @@ export function TravelAgencyDetail({
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">{member.email}</td>
                     <td className="px-4 py-3 text-sm text-gray-600">{member.phone}</td>
+                    <td className="px-4 py-3 text-sm text-gray-900">
+                      {member.paymentMethod ? (
+                        <Badge variant="outline" className="text-xs">{member.paymentMethod}</Badge>
+                      ) : (
+                        <span className="text-gray-400">—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-sm text-gray-900">{member.travelGroup}</td>
                     <td className="px-4 py-3">
                       <Badge variant="outline" className="text-xs">{member.memberType}</Badge>

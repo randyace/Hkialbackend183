@@ -14,6 +14,7 @@ export interface InvoiceBreakdownLine {
   unit_price: number;
   subtotal: number;
   product?: string;
+  component_key?: string;
   note?: string;
   quantity?: number;
   /** Catalog unit before staff override (preferred for Unit Price column). */
