@@ -499,6 +499,9 @@ export interface BookingDetailFullProps extends BookingDetailProps {
   // Parent wrapper owns POST /bookings/{id}/send-invoice.
   onSendInvoice?: (opts?: { additional_email?: string; cc_contact?: boolean }) => Promise<unknown>;
   onDownloadPdf?: () => Promise<void>;
+  /** Manually send Booking Confirmation email (with admission entry QR code) when paymentStatus === 'Paid'. */
+  onSendConfirmationEmail?: () => void | Promise<void>;
+  isSendingConfirmationEmail?: boolean;
   // 2026-06-18 (round 6.2.48) — Movement Log (round-trip
   // through `GET/POST/DELETE /api/bookings/{id}/movements`).
   // Wrapper fetches `movements` on mount + after each add/
@@ -654,7 +657,7 @@ export function resolveCancelBookingAction(
   return { label: 'Cancel Booking' };
 }
 
-export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
+export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSendConfirmationEmail, isSendingConfirmationEmail = false, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
  showTransit = true, // 2026-08-19 — round 6.2.169 task 8 (Cirium flight poll). figma-ui consumes the 4 flight-change props from the wrapper.
  pendingChanges = [], onRefreshFlight, onResolvePendingChange, refreshing = false, flightLastCheckedLabel = null, fieldErrors, scheduleLocked = false, onUnlockSchedule, originalVisitDate, originalVisitTime }: BookingDetailFullProps) {
   const auth = useAuthContextOptional();
@@ -1538,6 +1541,20 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           icon: <Receipt className="w-4 h-4 mr-2" />,
           onClick: () => setModalMode('receipt'),
           testId: 'actions-manage-receipts',
+        }]
+      : []),
+    ...(booking.paymentStatus === 'Paid' && onSendConfirmationEmail
+      ? [{
+          key: 'send-confirmation-email',
+          label: isSendingConfirmationEmail
+            ? 'Sending Confirmation…'
+            : 'Send Confirmation Email',
+          icon: <Mail className="w-4 h-4 mr-2" />,
+          disabled: Boolean(isSendingConfirmationEmail),
+          onClick: () => {
+            void onSendConfirmationEmail();
+          },
+          testId: 'actions-send-confirmation-email',
         }]
       : []),
     // Payment link: open Manage Invoices (InvoiceActionDialog) where staff
