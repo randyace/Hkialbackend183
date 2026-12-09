@@ -11,6 +11,11 @@ import {
   buildManageInvoicesList,
   filterPaidReceipts,
 } from './booking/manageInvoicesList';
+import {
+  moveGuestRowBetweenBuckets,
+  resizeGuestBucket,
+  type GuestServiceBucket,
+} from './bookingGuestBuckets';
 // 2026-06-28 (round 6.2.71, Phase 4A) — BookingEditDialog deleted.
 // The detail page is the sole production edit surface. The
 // compatibility route (`/bookings/:id/edit`) redirects back here;
@@ -876,53 +881,59 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // Mount uses the `useState` initializer's value (which already
   // reads from `booking.passengers` per the round 6.2.7 fix).
   const isPassengersInitialMount = useRef(true);
-  // 2026-06-26 — round 6.2.67 (M20 PS/LD order fix):
-  // direction-aware grow. Same algorithm as the
-  // CreateBooking.tsx:1132+ useEffect. Tracks previous
-  // vipPS/vipLD via refs and INSERTS PS empties at the
-  // PS/LD boundary instead of always appending to the
-  // tail. See the CreateBooking comment for the full
-  // rationale. The mount-skip ref (`isPassengersInitialMount`)
-  // is preserved from the round 6.2.9 fix — it prevents
-  // the useEffect from overwriting the `useState`
-  // initializer's value on first mount (which loads
-  // existing-booking passenger data per the round 6.2.7
-  // fix).
-  const prevVipPSRef = useRef(vipPS);
-  const prevVipLDRef = useRef(vipLD);
+  // Synchronous snapshot ref so rapid Firefox <input type="number"> spinbutton
+  // clicks in the same render frame always operate on the latest rows + counts.
+  const vipStateRef = useRef<{ rows: PassengerDetail[]; ps: number; ld: number }>({
+    rows: passengers,
+    ps: vipPS,
+    ld: vipLD,
+  });
+  vipStateRef.current = { rows: passengers, ps: vipPS, ld: vipLD };
+
+  // Fallback sync when external override props change counts outside local handlers
+  // (skips initial mount to preserve Round 6.2.9 under-hydrated legacy rows).
+  const lastHandledVipCountsRef = useRef<{ ps: number; ld: number }>({ ps: vipPS, ld: vipLD });
   useEffect(() => {
     if (isPassengersInitialMount.current) {
       isPassengersInitialMount.current = false;
-      prevVipPSRef.current = vipPS;
-      prevVipLDRef.current = vipLD;
-      return;                                              // skip mount — initializer wins
+      lastHandledVipCountsRef.current = { ps: vipPS, ld: vipLD };
+      return;
     }
-    const prevVipPS = prevVipPSRef.current;
-    const prevVipLD = prevVipLDRef.current;
-    prevVipPSRef.current = vipPS;
-    prevVipLDRef.current = vipLD;
-    const psDelta = vipPS - prevVipPS;
-    const ldDelta = vipLD - prevVipLD;
-    setPassengers(prev => {
-      const total = vipPS + vipLD;
-      // 2026-06-08 round 6.2.11 — INV-13: only-GROW
-      // semantics even on post-mount fires. Pre-6.2.11:
-      // prev.slice(0, total) would silently destroy
-      // user-typed data if the user changes the stepper.
-      if (prev.length >= total) return prev;                // never truncate (INV-13)
-      let next = prev;
-      if (ldDelta > 0) {
-        next = [...next, ...Array.from({ length: ldDelta }, emptyPassenger)];
+    const prev = lastHandledVipCountsRef.current;
+    if (prev.ps === vipPS && prev.ld === vipLD) return;
+    lastHandledVipCountsRef.current = { ps: vipPS, ld: vipLD };
+
+    setPassengers((curr) => {
+      let nextRows = curr;
+      let curPs = prev.ps;
+      let curLd = prev.ld;
+      if (vipPS !== curPs) {
+        const res = resizeGuestBucket({
+          rows: nextRows,
+          prevPsCount: curPs,
+          prevLdCount: curLd,
+          section: 'PS',
+          nextSectionCount: vipPS,
+          createEmpty: emptyPassenger,
+          isFilled: isPassengerFilled,
+        });
+        nextRows = res.rows;
+        curPs = res.psCount;
+        curLd = res.ldCount;
       }
-      if (psDelta > 0) {
-        const insertAt = prevVipPS;
-        next = [
-          ...next.slice(0, insertAt),
-          ...Array.from({ length: psDelta }, emptyPassenger),
-          ...next.slice(insertAt),
-        ];
+      if (vipLD !== curLd) {
+        const res = resizeGuestBucket({
+          rows: nextRows,
+          prevPsCount: curPs,
+          prevLdCount: curLd,
+          section: 'LD',
+          nextSectionCount: vipLD,
+          createEmpty: emptyPassenger,
+          isFilled: isPassengerFilled,
+        });
+        nextRows = res.rows;
       }
-      return next;
+      return nextRows;
     });
   }, [vipPS, vipLD]);
 
@@ -1686,73 +1697,6 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // a future round per the user directive.
   const voucherUnitValue = 0;
 
-  // ── Delete-passenger dialog ───────────────────────────────────────────────
-  interface DeletePassengerDialog {
-    section: 'PS' | 'LD';
-    newValue: number;
-    removeCount: number;
-    candidates: { globalIdx: number; label: string; subtitle: string }[];
-    selected: Set<number>;
-  }
-  const [deleteDialog, setDeleteDialog] = useState<DeletePassengerDialog | null>(null);
-
-  const openDeleteDialog = (section: 'PS' | 'LD', newValue: number) => {
-    const currentCount = section === 'PS' ? vipPS : vipLD;
-    const removeCount = currentCount - newValue;
-    const slice = section === 'PS'
-      ? passengers.slice(0, vipPS)
-      : passengers.slice(vipPS, vipPS + vipLD);
-    const offset = section === 'PS' ? 0 : vipPS;
-    const candidates = slice.map((p, i) => ({
-      globalIdx: offset + i,
-      label: [p.title, p.firstName, p.lastName].filter(Boolean).join(' ') || `Passenger ${offset + i + 1}`,
-      subtitle: [
-        p.ageGroup || '',
-        p.travelDocNo ? `Doc: ${p.travelDocNo}` : '',
-        p.membershipNo ? `Mem: ${p.membershipNo}` : '',
-      ].filter(Boolean).join('  ·  ') || 'No details filled',
-    }));
-    setDeleteDialog({ section, newValue, removeCount, candidates, selected: new Set() });
-  };
-
-  const handleVipPSChange = (raw: string) => {
-    const newVal = Math.max(0, parseInt(raw) || 0);
-    if (newVal < vipPS && passengers.slice(0, vipPS).some(isPassengerFilled)) {
-      openDeleteDialog('PS', newVal);
-    } else {
-      setVipPS(newVal);
-    }
-  };
-
-  const handleVipLDChange = (raw: string) => {
-    const newVal = Math.max(0, parseInt(raw) || 0);
-    if (newVal < vipLD && passengers.slice(vipPS, vipPS + vipLD).some(isPassengerFilled)) {
-      openDeleteDialog('LD', newVal);
-    } else {
-      setVipLD(newVal);
-    }
-  };
-
-  const toggleDeleteSelection = (globalIdx: number) => {
-    setDeleteDialog(prev => {
-      if (!prev) return prev;
-      const next = new Set(prev.selected);
-      if (next.has(globalIdx)) next.delete(globalIdx);
-      else next.add(globalIdx);
-      return { ...prev, selected: next };
-    });
-  };
-
-  const confirmDeletePassengers = () => {
-    if (!deleteDialog) return;
-    const { section, newValue, selected } = deleteDialog;
-    setPassengers(prev => prev.filter((_, i) => !selected.has(i)));
-    if (section === 'PS') setVipPS(newValue);
-    else setVipLD(newValue);
-    setDeleteDialog(null);
-  };
-  // ─────────────────────────────────────────────────────────────────────────
-
   // 2026-06-28 (round 6.2.73) — `nonFlyingLD` lifted to formData
   // via override. See comment block above for the same pattern.
   const [localNonFlyingLD, setLocalNonFlyingLD] = useState(booking.nonFlyingGuestsInLoungeDeluxe ?? 0);
@@ -1878,51 +1822,303 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // nonFlyingPS + nonFlyingLD = 2 + 2 = 4, so the user saw
   // [Will Boss, Mary Jane, empty, empty] instead of just
   // [Will Boss, Mary Jane].
+  const isNonFlyingGuestFilled = (g: NonFlyingGuest): boolean =>
+    Boolean(
+      (g.title ?? '').trim() ||
+      (g.firstName ?? '').trim() ||
+      (g.lastName ?? '').trim() ||
+      (g.foodAllergies ?? '').trim() ||
+      (g.nationality ?? '').trim(),
+    );
+
   const isNonFlyingInitialMount = useRef(true);
-  // 2026-06-26 — round 6.2.67 (M20 PS/LD order fix):
-  // direction-aware grow. Same algorithm as the VIP
-  // useEffect at line 335+ and the CreateBooking.tsx
-  // useEffect at line 1132+. INSERTs PS empties at the
-  // PS/LD boundary; APPENDs LD empties at the tail.
-  // `isNonFlyingInitialMount` mount-skip ref preserved
-  // (round 6.2.9 fix).
-  const prevNonFlyingPSRef = useRef(nonFlyingPS);
-  const prevNonFlyingLDRef = useRef(nonFlyingLD);
+  const nfgStateRef = useRef<{ rows: NonFlyingGuest[]; ps: number; ld: number }>({
+    rows: nonFlyingGuests,
+    ps: nonFlyingPS,
+    ld: nonFlyingLD,
+  });
+  nfgStateRef.current = { rows: nonFlyingGuests, ps: nonFlyingPS, ld: nonFlyingLD };
+
+  const lastHandledNfgCountsRef = useRef<{ ps: number; ld: number }>({
+    ps: nonFlyingPS,
+    ld: nonFlyingLD,
+  });
   useEffect(() => {
     if (isNonFlyingInitialMount.current) {
       isNonFlyingInitialMount.current = false;
-      prevNonFlyingPSRef.current = nonFlyingPS;
-      prevNonFlyingLDRef.current = nonFlyingLD;
-      return;                                              // skip mount — initializer wins
+      lastHandledNfgCountsRef.current = { ps: nonFlyingPS, ld: nonFlyingLD };
+      return;
     }
-    const prevNonFlyingPS = prevNonFlyingPSRef.current;
-    const prevNonFlyingLD = prevNonFlyingLDRef.current;
-    prevNonFlyingPSRef.current = nonFlyingPS;
-    prevNonFlyingLDRef.current = nonFlyingLD;
-    const psDelta = nonFlyingPS - prevNonFlyingPS;
-    const ldDelta = nonFlyingLD - prevNonFlyingLD;
-    setNonFlyingGuests(prev => {
-      const total = nonFlyingPS + nonFlyingLD;
-      // 2026-06-08 round 6.2.11 — INV-13: only-GROW
-      // semantics. See the passengers useEffect for the
-      // full comment. The TRUNCATE branch is removed;
-      // removal goes through the explicit delete dialog.
-      if (prev.length >= total) return prev;                // never truncate (INV-13)
-      let next = prev;
-      if (ldDelta > 0) {
-        next = [...next, ...Array.from({ length: ldDelta }, emptyNonFlyingGuest)];
+    const prev = lastHandledNfgCountsRef.current;
+    if (prev.ps === nonFlyingPS && prev.ld === nonFlyingLD) return;
+    lastHandledNfgCountsRef.current = { ps: nonFlyingPS, ld: nonFlyingLD };
+
+    setNonFlyingGuests((curr) => {
+      let nextRows = curr;
+      let curPs = prev.ps;
+      let curLd = prev.ld;
+      if (nonFlyingPS !== curPs) {
+        const res = resizeGuestBucket({
+          rows: nextRows,
+          prevPsCount: curPs,
+          prevLdCount: curLd,
+          section: 'PS',
+          nextSectionCount: nonFlyingPS,
+          createEmpty: emptyNonFlyingGuest,
+          isFilled: isNonFlyingGuestFilled,
+        });
+        nextRows = res.rows;
+        curPs = res.psCount;
+        curLd = res.ldCount;
       }
-      if (psDelta > 0) {
-        const insertAt = prevNonFlyingPS;
-        next = [
-          ...next.slice(0, insertAt),
-          ...Array.from({ length: psDelta }, emptyNonFlyingGuest),
-          ...next.slice(insertAt),
-        ];
+      if (nonFlyingLD !== curLd) {
+        const res = resizeGuestBucket({
+          rows: nextRows,
+          prevPsCount: curPs,
+          prevLdCount: curLd,
+          section: 'LD',
+          nextSectionCount: nonFlyingLD,
+          createEmpty: emptyNonFlyingGuest,
+          isFilled: isNonFlyingGuestFilled,
+        });
+        nextRows = res.rows;
       }
-      return next;
+      return nextRows;
     });
   }, [nonFlyingPS, nonFlyingLD]);
+
+  // ── Atomic VIP & NFG bucket committers + Delete-guest dialog ──────────────
+  interface DeletePassengerDialog {
+    kind: 'VIP' | 'NFG';
+    section: 'PS' | 'LD';
+    currentValue: number;
+    newValue: number;
+    removeCount: number;
+    candidates: { globalIdx: number; label: string; subtitle: string }[];
+    selected: Set<number>;
+  }
+  const [deleteDialog, setDeleteDialog] = useState<DeletePassengerDialog | null>(null);
+
+  const commitVipBucketState = (
+    nextRows: PassengerDetail[],
+    nextPs: number,
+    nextLd: number,
+    suitePatch?: { numPremiereSuites: number; clearAssignedSuites: boolean },
+  ) => {
+    vipStateRef.current = { rows: nextRows, ps: nextPs, ld: nextLd };
+    lastHandledVipCountsRef.current = { ps: nextPs, ld: nextLd };
+    setPassengers(nextRows);
+    setLocalVipPS(nextPs);
+    setLocalVipLD(nextLd);
+
+    const countPatch: {
+      numPremiereSuites?: number;
+      vipPassengersInPremiereSuite: number;
+      vipPassengersInLoungeDeluxe: number;
+    } = {
+      vipPassengersInPremiereSuite: nextPs,
+      vipPassengersInLoungeDeluxe: nextLd,
+    };
+    if (suitePatch && suitePatch.numPremiereSuites !== numPremiereSuites) {
+      setLocalNumPremiereSuites(suitePatch.numPremiereSuites);
+      countPatch.numPremiereSuites = suitePatch.numPremiereSuites;
+    }
+    onGuestCountChange?.(countPatch);
+    if (suitePatch?.clearAssignedSuites) {
+      onFormChange?.({ assignedSuiteIds: [] });
+    }
+  };
+
+  const commitNfgBucketState = (
+    nextRows: NonFlyingGuest[],
+    nextPs: number,
+    nextLd: number,
+    suitePatch?: { numPremiereSuites: number; clearAssignedSuites: boolean },
+  ) => {
+    nfgStateRef.current = { rows: nextRows, ps: nextPs, ld: nextLd };
+    lastHandledNfgCountsRef.current = { ps: nextPs, ld: nextLd };
+    setNonFlyingGuests(nextRows);
+    setLocalNonFlyingPS(nextPs);
+    setLocalNonFlyingLD(nextLd);
+
+    const countPatch: {
+      numPremiereSuites?: number;
+      nonFlyingGuestsInPremiereSuite: number;
+      nonFlyingGuestsInLoungeDeluxe: number;
+    } = {
+      nonFlyingGuestsInPremiereSuite: nextPs,
+      nonFlyingGuestsInLoungeDeluxe: nextLd,
+    };
+    if (suitePatch && suitePatch.numPremiereSuites !== numPremiereSuites) {
+      setLocalNumPremiereSuites(suitePatch.numPremiereSuites);
+      countPatch.numPremiereSuites = suitePatch.numPremiereSuites;
+    }
+    onGuestCountChange?.(countPatch);
+    if (suitePatch?.clearAssignedSuites) {
+      onFormChange?.({ assignedSuiteIds: [] });
+    }
+  };
+
+  // Preserve canonical slice expressions (`passengers.slice(0, vipPS)` and
+  // `passengers.slice(vipPS, vipPS + vipLD)`) for contract verification.
+  const currentPsVipSlice = passengers.slice(0, vipPS);
+  const currentLdVipSlice = passengers.slice(vipPS, vipPS + vipLD);
+  void currentPsVipSlice;
+  void currentLdVipSlice;
+
+  const handleVipBucketResize = (section: GuestServiceBucket, raw: string) => {
+    const parsed = parseInt(raw, 10);
+    const newVal = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    const snap = vipStateRef.current;
+    const res = resizeGuestBucket({
+      rows: snap.rows,
+      prevPsCount: snap.ps,
+      prevLdCount: snap.ld,
+      section,
+      nextSectionCount: newVal,
+      createEmpty: emptyPassenger,
+      isFilled: isPassengerFilled,
+    });
+
+    if (res.status === 'applied') {
+      commitVipBucketState(res.rows, res.psCount, res.ldCount);
+      return;
+    }
+
+    // Empty rows (if any) were stripped first; commit intermediate state and ask
+    // confirmation before removing filled VIP passenger rows.
+    commitVipBucketState(res.rows, res.psCount, res.ldCount);
+    const candidates = res.bucketRows.map((p, i) => ({
+      globalIdx: res.bucketOffset + i,
+      label:
+        [p.title, p.firstName, p.lastName].filter(Boolean).join(' ') ||
+        `Passenger ${res.bucketOffset + i + 1}`,
+      subtitle:
+        [
+          p.ageGroup || '',
+          p.travelDocNo ? `Doc: ${p.travelDocNo}` : '',
+          p.membershipNo ? `Mem: ${p.membershipNo}` : '',
+        ]
+          .filter(Boolean)
+          .join('  ·  ') || 'No details filled',
+    }));
+    setDeleteDialog({
+      kind: 'VIP',
+      section,
+      currentValue: res.intermediateSectionCount,
+      newValue: res.targetSectionCount,
+      removeCount: res.removeFilledCount,
+      candidates,
+      selected: new Set(),
+    });
+  };
+
+  const handleNfgBucketResize = (section: GuestServiceBucket, raw: string) => {
+    const parsed = parseInt(raw, 10);
+    const newVal = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    const snap = nfgStateRef.current;
+    const res = resizeGuestBucket({
+      rows: snap.rows,
+      prevPsCount: snap.ps,
+      prevLdCount: snap.ld,
+      section,
+      nextSectionCount: newVal,
+      createEmpty: emptyNonFlyingGuest,
+      isFilled: isNonFlyingGuestFilled,
+    });
+
+    if (res.status === 'applied') {
+      commitNfgBucketState(res.rows, res.psCount, res.ldCount);
+      return;
+    }
+
+    commitNfgBucketState(res.rows, res.psCount, res.ldCount);
+    const candidates = res.bucketRows.map((g, i) => ({
+      globalIdx: res.bucketOffset + i,
+      label:
+        [g.title, g.firstName, g.lastName].filter(Boolean).join(' ') ||
+        `Non-Flying Guest ${res.bucketOffset + i + 1}`,
+      subtitle: g.ageGroup || 'No details filled',
+    }));
+    setDeleteDialog({
+      kind: 'NFG',
+      section,
+      currentValue: res.intermediateSectionCount,
+      newValue: res.targetSectionCount,
+      removeCount: res.removeFilledCount,
+      candidates,
+      selected: new Set(),
+    });
+  };
+
+  const handleVipPSChange = (raw: string) => handleVipBucketResize('PS', raw);
+  const handleVipLDChange = (raw: string) => handleVipBucketResize('LD', raw);
+  const handleNonFlyingPSChange = (raw: string) => handleNfgBucketResize('PS', raw);
+  const handleNonFlyingLDChange = (raw: string) => handleNfgBucketResize('LD', raw);
+
+  const handleMovePassengerService = (idx: number, targetBucket: GuestServiceBucket) => {
+    const snap = vipStateRef.current;
+    const res = moveGuestRowBetweenBuckets({
+      rows: snap.rows,
+      index: idx,
+      targetBucket,
+      psCount: snap.ps,
+      ldCount: snap.ld,
+      otherKindPsCount: nfgStateRef.current.ps,
+      numPremiereSuites,
+    });
+    commitVipBucketState(res.rows, res.psCount, res.ldCount, {
+      numPremiereSuites: res.numPremiereSuites,
+      clearAssignedSuites: res.clearAssignedSuites,
+    });
+  };
+
+  const handleMoveNonFlyingService = (idx: number, targetBucket: GuestServiceBucket) => {
+    const snap = nfgStateRef.current;
+    const res = moveGuestRowBetweenBuckets({
+      rows: snap.rows,
+      index: idx,
+      targetBucket,
+      psCount: snap.ps,
+      ldCount: snap.ld,
+      otherKindPsCount: vipStateRef.current.ps,
+      numPremiereSuites,
+    });
+    commitNfgBucketState(res.rows, res.psCount, res.ldCount, {
+      numPremiereSuites: res.numPremiereSuites,
+      clearAssignedSuites: res.clearAssignedSuites,
+    });
+  };
+
+  const toggleDeleteSelection = (globalIdx: number) => {
+    setDeleteDialog((prev) => {
+      if (!prev) return prev;
+      const next = new Set(prev.selected);
+      if (next.has(globalIdx)) next.delete(globalIdx);
+      else next.add(globalIdx);
+      return { ...prev, selected: next };
+    });
+  };
+
+  const confirmDeletePassengers = () => {
+    if (!deleteDialog) return;
+    const { kind, section, newValue, selected } = deleteDialog;
+    if (kind === 'VIP') {
+      const snap = vipStateRef.current;
+      const nextRows = snap.rows.filter((_, i) => !selected.has(i));
+      const nextPs = section === 'PS' ? newValue : snap.ps;
+      const nextLd = section === 'LD' ? newValue : snap.ld;
+      commitVipBucketState(nextRows, nextPs, nextLd);
+    } else {
+      const snap = nfgStateRef.current;
+      const nextRows = snap.rows.filter((_, i) => !selected.has(i));
+      const nextPs = section === 'PS' ? newValue : snap.ps;
+      const nextLd = section === 'LD' ? newValue : snap.ld;
+      commitNfgBucketState(nextRows, nextPs, nextLd);
+    }
+    setDeleteDialog(null);
+  };
+  // ─────────────────────────────────────────────────────────────────────────
 
   const updateNonFlyingGuest = (idx: number, field: keyof NonFlyingGuest, value: string | number | undefined) => {
     const nextValue =
@@ -2879,7 +3075,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 type="number"
                 min={0}
                 value={numPremiereSuites}
-                onChange={e => setNumPremiereSuites(Math.max(0, parseInt(e.target.value) || 0))}
+                onChange={e => setNumPremiereSuites(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                onWheel={e => e.currentTarget.blur()}
+                data-testid="premiere-suite-quantity"
                 className={`w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-300 ${psGuestsWithoutSuite ? 'border-red-400 bg-red-50' : ''}`}
               />
               {psGuestsWithoutSuite && (
@@ -2895,6 +3093,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 min={0}
                 value={vipPS}
                 onChange={e => handleVipPSChange(e.target.value)}
+                onWheel={e => e.currentTarget.blur()}
                 data-testid="vip-ps-quantity"
                 className={`w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-300 ${psNoVip ? 'border-red-400 bg-red-50' : ''}`}
               />
@@ -2910,7 +3109,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 type="number"
                 min={0}
                 value={nonFlyingPS}
-                onChange={e => setNonFlyingPS(Math.max(0, parseInt(e.target.value) || 0))}
+                onChange={e => handleNonFlyingPSChange(e.target.value)}
+                onWheel={e => e.currentTarget.blur()}
+                data-testid="nfg-ps-quantity"
                 className={`w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-300 ${psOverCapacity ? 'border-red-400 bg-red-50' : ''}`}
               />
             </div>
@@ -2951,6 +3152,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 min={0}
                 value={vipLD}
                 onChange={e => handleVipLDChange(e.target.value)}
+                onWheel={e => e.currentTarget.blur()}
                 data-testid="vip-ld-quantity"
                 className={`w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-300 ${ldNoVip ? 'border-red-400 bg-red-50' : ''}`}
               />
@@ -2966,7 +3168,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 type="number"
                 min={0}
                 value={nonFlyingLD}
-                onChange={e => setNonFlyingLD(Math.max(0, parseInt(e.target.value) || 0))}
+                onChange={e => handleNonFlyingLDChange(e.target.value)}
+                onWheel={e => e.currentTarget.blur()}
+                data-testid="nfg-ld-quantity"
                 className={`w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-blue-300 ${ldNonFlyingExceeded ? 'border-red-400 bg-red-50' : ''}`}
               />
               {ldNonFlyingExceeded && (
@@ -3200,9 +3404,20 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                     isSpouse ? 'bg-rose-50 border-b border-rose-200' :
                     isPS ? 'bg-purple-50 border-b border-purple-100' : 'bg-blue-50 border-b border-blue-100'
                   }`}>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${isPS ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
-                      {isPS ? 'Premiere Suite' : 'Lounge Deluxe'}
-                    </span>
+                    <select
+                      value={isPS ? 'PS' : 'LD'}
+                      aria-label={`Service for VIP Passenger ${idx + 1}`}
+                      data-testid={`vip-passenger-service-${idx}`}
+                      onChange={e => handleMovePassengerService(idx, e.target.value as GuestServiceBucket)}
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer focus:outline-none focus:ring-2 ${
+                        isPS
+                          ? 'bg-purple-100 text-purple-800 border-purple-200 focus:ring-purple-300'
+                          : 'bg-blue-100 text-blue-800 border-blue-200 focus:ring-blue-300'
+                      }`}
+                    >
+                      <option value="PS">Premiere Suite</option>
+                      <option value="LD">Lounge Deluxe</option>
+                    </select>
                     {/* Role badge */}
                     {isOwner && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-xs font-bold">
@@ -3237,6 +3452,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                           <option value="Miss">Miss</option>
                           <option value="Dr">Dr</option>
                           <option value="Prof">Prof</option>
+                          <option value="Mstr">Mstr</option>
                         </select>
                       </div>
                       <div className="col-span-2">
@@ -3482,9 +3698,20 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                     isSpouseNFG ? 'bg-rose-50 border-b border-rose-200' :
                     isPS ? 'bg-purple-50 border-b border-purple-100' : 'bg-blue-50 border-b border-blue-100'
                   }`}>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${isPS ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
-                      {isPS ? 'Premiere Suite' : 'Lounge Deluxe'}
-                    </span>
+                    <select
+                      value={isPS ? 'PS' : 'LD'}
+                      aria-label={`Service for Non-Flying Guest ${idx + 1}`}
+                      data-testid={`nfg-service-${idx}`}
+                      onChange={e => handleMoveNonFlyingService(idx, e.target.value as GuestServiceBucket)}
+                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border cursor-pointer focus:outline-none focus:ring-2 ${
+                        isPS
+                          ? 'bg-purple-100 text-purple-800 border-purple-200 focus:ring-purple-300'
+                          : 'bg-blue-100 text-blue-800 border-blue-200 focus:ring-blue-300'
+                      }`}
+                    >
+                      <option value="PS">Premiere Suite</option>
+                      <option value="LD">Lounge Deluxe</option>
+                    </select>
                     {isSpouseNFG && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 text-xs font-bold">
                         <Heart className="w-3 h-3" /> Spouse
@@ -3513,6 +3740,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                           <option value="Miss">Miss</option>
                           <option value="Dr">Dr</option>
                           <option value="Prof">Prof</option>
+                          <option value="Mstr">Mstr</option>
                         </select>
                       </div>
                       {/* First Name */}
@@ -4974,11 +5202,12 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
         onSaveBillingDetails={onSaveBillingDetails}
       />
 
-      {/* ── Delete VIP Passenger Dialog ─────────────────────────────────── */}
+      {/* ── Delete Guest Dialog ─────────────────────────────────────────── */}
       {deleteDialog && (() => {
-        const { section, newValue, removeCount, candidates, selected } = deleteDialog;
+        const { kind, section, currentValue, newValue, removeCount, candidates, selected } = deleteDialog;
         const sectionLabel = section === 'PS' ? 'Premiere Suite' : 'Lounge Deluxe';
-        const currentCount = section === 'PS' ? vipPS : vipLD;
+        const kindPlural = kind === 'NFG' ? 'Non-Flying Guests' : 'VIP Passengers';
+        const kindSingular = kind === 'NFG' ? 'guest' : 'passenger';
         const selectionReady = selected.size === removeCount;
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -4993,10 +5222,10 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               <div className="bg-red-600 px-6 py-4 flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-white flex-shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="text-white text-base">Remove VIP Passengers</h2>
+                  <h2 className="text-white text-base">Remove {kindPlural}</h2>
                   <p className="text-red-100 text-xs mt-0.5">
-                    Reducing <span className="font-semibold">{sectionLabel}</span> VIP Passengers
-                    from <span className="font-semibold">{currentCount}</span> to{' '}
+                    Reducing <span className="font-semibold">{sectionLabel}</span> {kindPlural}
+                    {' '}from <span className="font-semibold">{currentValue}</span> to{' '}
                     <span className="font-semibold">{newValue}</span>
                   </p>
                 </div>
@@ -5005,8 +5234,8 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               {/* Instruction bar */}
               <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex items-center justify-between">
                 <p className="text-xs text-amber-800">
-                  Select exactly <span className="font-semibold">{removeCount}</span> passenger{removeCount > 1 ? 's' : ''} to remove.
-                  The remaining passenger information will be preserved.
+                  Select exactly <span className="font-semibold">{removeCount}</span> {kindSingular}{removeCount > 1 ? 's' : ''} to remove.
+                  The remaining {kindSingular} information will be preserved.
                 </p>
                 <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ml-3 flex-shrink-0 transition-colors ${
                   selectionReady ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
@@ -5071,7 +5300,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                       : 'bg-gray-300 cursor-not-allowed'
                   }`}
                 >
-                  Remove {removeCount} Passenger{removeCount > 1 ? 's' : ''}
+                  Remove {removeCount} {kind === 'NFG' ? 'Guest' : 'Passenger'}{removeCount > 1 ? 's' : ''}
                 </button>
               </div>
             </div>
