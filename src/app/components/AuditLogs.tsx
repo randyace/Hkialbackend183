@@ -92,9 +92,11 @@ export interface AuditLogsServerFilters {
   search: string;
   module: string;
   action: string;
+  status?: string;
   onSearchChange: (value: string) => void;
   onModuleChange: (value: string) => void;
   onActionChange: (value: string) => void;
+  onStatusChange?: (value: string) => void;
   moduleOptions: string[];
   actionOptions: string[];
 }
@@ -160,6 +162,7 @@ export function AuditLogs({
   const searchValue = serverFilters?.search ?? searchTerm;
   const moduleValue = serverFilters?.module ?? moduleFilter;
   const actionValue = serverFilters?.action ?? actionFilter;
+  const statusValue = serverFilters?.status ?? statusFilter;
   const setSearchValue = (v: string) => {
     if (serverFilters) serverFilters.onSearchChange(v);
     else setSearchTerm(v);
@@ -171,6 +174,10 @@ export function AuditLogs({
   const setActionValue = (v: string) => {
     if (serverFilters) serverFilters.onActionChange(v);
     else setActionFilter(v);
+  };
+  const setStatusValue = (v: string) => {
+    if (serverFilters?.onStatusChange) serverFilters.onStatusChange(v);
+    else setStatusFilter(v);
   };
 
   const moduleOptions = useMemo(() => {
@@ -230,7 +237,7 @@ export function AuditLogs({
     setSearchValue('');
     setModuleValue('all');
     setActionValue('all');
-    setStatusFilter('all');
+    setStatusValue('all');
     setStartDate('');
     setEndDate('');
     goToPage(1);
@@ -284,9 +291,9 @@ export function AuditLogs({
                 ))}
               </SelectContent>
             </Select>
-            {!serverFilters ? (
-            <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}>
-              <SelectTrigger className="w-full md:w-48">
+            {!serverFilters || serverFilters.onStatusChange ? (
+            <Select value={statusValue} onValueChange={(v) => { setStatusValue(v); if (!serverMode) setCurrentPage(1); }}>
+              <SelectTrigger className="w-full md:w-44">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
