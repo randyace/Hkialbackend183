@@ -1,5 +1,75 @@
 export type GuestServiceBucket = 'PS' | 'LD';
 
+export interface PersonNameInput {
+  firstName?: string | null;
+  lastName?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  name?: string | null;
+}
+
+function normalizeLetters(value: string): string {
+  return value.toLowerCase().replace(/[^a-z\u00c0-\u024f\u4e00-\u9fff]/g, '');
+}
+
+/**
+ * Canonical name keys for matching a guest row against the true account /
+ * membership owner (mirrors createBookingMembership.ts::memberNameKeys).
+ */
+export function personNameKeys(person: PersonNameInput | null | undefined): string[] {
+  if (!person) return [];
+  const first = String(person.firstName ?? person.first_name ?? '').trim();
+  const last = String(person.lastName ?? person.last_name ?? '').trim();
+  const full = String(person.name ?? '').trim();
+  const keys = new Set<string>();
+
+  const addPair = (f: string, l: string) => {
+    const fl = normalizeLetters(f);
+    const ll = normalizeLetters(l);
+    if (!fl || !ll) return;
+    keys.add(fl + ll);
+    keys.add(ll + fl);
+    const firstToken = normalizeLetters(f.split(/\s+/)[0] ?? '');
+    if (firstToken && firstToken !== fl) {
+      keys.add(firstToken + ll);
+      keys.add(ll + firstToken);
+    }
+  };
+
+  addPair(first, last);
+  if (full) {
+    const parts = full.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      addPair(parts.slice(0, -1).join(' '), parts[parts.length - 1]);
+      addPair(parts[0], parts.slice(1).join(' '));
+    } else {
+      // Single-token CJK name (e.g. "陳大文")
+      const letters = normalizeLetters(full);
+      if (letters && /[\u4e00-\u9fff]/.test(letters)) {
+        keys.add(letters);
+      }
+    }
+  }
+
+  return [...keys];
+}
+
+export function personNamesMatch(
+  holder: PersonNameInput | null | undefined,
+  guest: { firstName?: string | null; lastName?: string | null } | null | undefined,
+): boolean {
+  if (!holder || !guest) return false;
+  const holderKeys = personNameKeys(holder);
+  if (holderKeys.length === 0) return false;
+  const guestKeys = personNameKeys({
+    firstName: guest.firstName,
+    lastName: guest.lastName,
+  });
+  if (guestKeys.length === 0) return false;
+  const holderSet = new Set(holderKeys);
+  return guestKeys.some((k) => holderSet.has(k));
+}
+
 export interface MoveGuestRowParams<T> {
   rows: T[];
   index: number;

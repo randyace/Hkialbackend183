@@ -162,6 +162,17 @@ export interface Booking {
   paymentMode?: 'Upfront' | 'On-Credit';
   rejectionReason?: string;
   bookingType: 'Online' | 'Email/Call to HKIAL';
+  bookedForAccountId?: number | null;
+  membershipQuota?: {
+    accountId?: number | null;
+    membershipType?: string | null;
+    membershipExpiry?: string | null;
+    ldEntriesRemaining?: number | null;
+    psFreeUpgradesRemaining?: number | null;
+    name?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
   // 2026-06-08 round 6.2.8 — bookings/684 spouse fix. Local
   // mirror of the parent-repo ViewBooking.accountProfileSpouse
   // (bookingService.ts:151-167). The view's

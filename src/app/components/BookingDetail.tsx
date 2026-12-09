@@ -13,6 +13,7 @@ import {
 } from './booking/manageInvoicesList';
 import {
   moveGuestRowBetweenBuckets,
+  personNamesMatch,
   resizeGuestBucket,
   type GuestServiceBucket,
 } from './bookingGuestBuckets';
@@ -2148,38 +2149,57 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // spouse (this is safer than the pre-6.2.8 silent false
   // positive). Surface a small inline warning in the passenger
   // header if a profile_spouse exists but no match was found.
+  // ── Role helpers — determine if a guest is Account Owner / Spouse ──────────
+  // Both Account Owner and Spouse badges are strictly name-matched against the
+  // resolved account/membership owner (`booking.membershipQuota`, falling back
+  // to `customerProfile` only on self-bookings) and `booking.accountProfileSpouse`.
+  // Never assume `idx === 0` is the Account Owner — on agency/group/behalf
+  // bookings or after switching a non-owner guest into Premiere Suite (`idx 0`),
+  // an unmatched passenger must remain a regular Guest.
+  const accountOwnerHolder = (() => {
+    const mq = booking.membershipQuota;
+    if (mq && (mq.firstName?.trim() || mq.lastName?.trim() || mq.name?.trim())) {
+      return mq;
+    }
+    if (booking.bookedForAccountId == null && customerProfile?.name?.trim()) {
+      return { name: customerProfile.name };
+    }
+    return null;
+  })();
+
   const accountSpouse = booking.accountProfileSpouse;
   const accountHasSpouse = Boolean(
     accountSpouse && (accountSpouse.firstName?.trim() || accountSpouse.lastName?.trim())
   );
   const matchesAccountSpouse = (p: { firstName?: string; lastName?: string }): boolean => {
-    if (!accountHasSpouse) return false;
-    const f = (s?: string) => (s ?? '').trim().toLowerCase();
-    return (
-      f(p.firstName) === f(accountSpouse.firstName) &&
-      f(p.lastName) === f(accountSpouse.lastName)
+    if (!accountHasSpouse || !accountSpouse) return false;
+    return personNamesMatch(
+      { firstName: accountSpouse.firstName, lastName: accountSpouse.lastName },
+      p,
     );
   };
+
+  const ownerPassengerIdx = passengers.findIndex((p) =>
+    personNamesMatch(accountOwnerHolder, p),
+  );
+  const spousePassengerIdx = accountHasSpouse
+    ? passengers.findIndex(
+        (p, idx) => idx !== ownerPassengerIdx && matchesAccountSpouse(p),
+      )
+    : -1;
+  const spouseNfgIdx =
+    accountHasSpouse && spousePassengerIdx === -1
+      ? nonFlyingGuests.findIndex((g) => matchesAccountSpouse(g))
+      : -1;
+
   const getPassengerRole = (idx: number): 'Account Owner' | 'Spouse' | 'Guest' => {
-    if (idx === 0) return 'Account Owner';
-    if (accountHasSpouse && passengers[idx] && matchesAccountSpouse(passengers[idx])) return 'Spouse';
+    if (idx === ownerPassengerIdx) return 'Account Owner';
+    if (idx === spousePassengerIdx) return 'Spouse';
     return 'Guest';
   };
-  // Non-Flying Guest 0 may be the spouse only if (a) the account
-  // has a spouse on record AND (b) the account's spouse is not
-  // already represented in the VIP passenger list AND (c) the
-  // NFG[0] name matches. This replaces the pre-6.2.8 rule that
-  // hard-coded `idx === 0 && (vipPS + vipLD) <= 1 → 'Spouse'`,
-  // which also produced false positives on accounts without a
-  // spouse on record.
+
   const getNFGRole = (idx: number): 'Spouse' | 'Guest' => {
-    if (idx !== 0) return 'Guest';
-    if (!accountHasSpouse) return 'Guest';
-    // If the spouse slot is already taken by a VIP passenger,
-    // the NFG[0] is just a guest.
-    const spouseAlreadyInVIP = passengers.some((p) => matchesAccountSpouse(p));
-    if (spouseAlreadyInVIP) return 'Guest';
-    if (nonFlyingGuests[idx] && matchesAccountSpouse(nonFlyingGuests[idx])) return 'Spouse';
+    if (idx === spouseNfgIdx) return 'Spouse';
     return 'Guest';
   };
   // 2026-06-08 round 6.2.8 — companion flag for the inline
