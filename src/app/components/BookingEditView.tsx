@@ -351,6 +351,13 @@ export interface BookingFormData {
   hasWheelchair: boolean;
   hasSecurity: boolean;
   hasPrivateSales: boolean;
+  hasPrivateTransport?: boolean;
+  privateTransportVehicles?: Array<{
+    driverName: string;
+    driverContact: string;
+    carPlateNo: string;
+    hotelName?: string;
+  }>;
   isAdHoc: boolean;
   /** RFQ B8 — celebrity / VIP-artist flag (optional; parent wires save). */
   isCelebrity?: boolean;

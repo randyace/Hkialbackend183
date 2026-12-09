@@ -69,6 +69,14 @@ export const CATALOG_ADDONS: CatalogAddon[] = [
     defaultPrice: 1200,
     badgeClass: 'bg-amber-100 text-amber-700',
   },
+  {
+    key: 'Private Transport',
+    icon: <Car className="w-4 h-4" />,
+    desc: 'Self-arranged vehicle arrival (driver & car plate details)',
+    defaultPrice: 0,
+    badge: 'Complimentary',
+    badgeClass: 'bg-teal-100 text-teal-700',
+  },
 ];
 
 export interface CatalogAddon {

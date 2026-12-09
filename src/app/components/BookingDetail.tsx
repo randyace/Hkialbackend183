@@ -1006,6 +1006,30 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
 
   // Wheelchair — passenger name
   const [wheelchairPassenger, setWheelchairPassenger] = useState('');
+
+  // Private Transport — per-vehicle driver & car plate draft for ADD NEW ITEM
+  interface PtVehicleDraft {
+    driverName: string;
+    driverContact: string;
+    carPlateNo: string;
+    hotelName?: string;
+  }
+  const resizePtVehicles = (
+    current: PtVehicleDraft[] | undefined,
+    targetCount: number,
+  ): PtVehicleDraft[] => {
+    const safe = Math.max(1, Math.floor(Number(targetCount) || 1));
+    return Array.from({ length: safe }, (_, idx) => ({
+      driverName: current?.[idx]?.driverName ?? '',
+      driverContact: current?.[idx]?.driverContact ?? '',
+      carPlateNo: current?.[idx]?.carPlateNo ?? '',
+      hotelName: current?.[idx]?.hotelName ?? '',
+    }));
+  };
+  const [ptDraftVehicles, setPtDraftVehicles] = useState<PtVehicleDraft[]>([
+    { driverName: '', driverContact: '', carPlateNo: '' },
+  ]);
+
   const availablePassengerNames = useMemo(() => {
     const source = formData?.passengers ?? booking.passengers ?? [];
     return source
@@ -1021,6 +1045,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     setLimoStops([{ id: 1, type: 'Pick-up', location: '' }]);
     setLimoPickupTimeDraft('');
     setWheelchairPassenger('');
+    setPtDraftVehicles([{ driverName: '', driverContact: '', carPlateNo: '' }]);
     setAddonSearch('');
     setShowAddonDropdown(false);
   };
@@ -1042,10 +1067,45 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     ) : null
   );
 
+  const resolvedPrivateTransportVehicles = useMemo<PtVehicleDraft[]>(() => {
+    if (formData?.hasPrivateTransport !== undefined) {
+      if (!formData.hasPrivateTransport) return [];
+      const list = formData.privateTransportVehicles ?? [];
+      return list.length > 0
+        ? list
+        : [{ driverName: '', driverContact: '', carPlateNo: '' }];
+    }
+    if (booking.privateTransportVehicles && booking.privateTransportVehicles.length > 0) {
+      return booking.privateTransportVehicles;
+    }
+    const ptAddon = (booking.addons ?? []).find((a) => a.name === 'Private Transport');
+    if (ptAddon?.privateTransportVehicles && ptAddon.privateTransportVehicles.length > 0) {
+      return ptAddon.privateTransportVehicles;
+    }
+    if (ptAddon) {
+      const qty = Math.max(1, Number(ptAddon.quantity ?? 1));
+      return Array.from({ length: qty }, (_, idx) => ({
+        driverName: idx === 0 ? (ptAddon.driverName ?? '') : '',
+        driverContact: idx === 0 ? (ptAddon.driverContact ?? '') : '',
+        carPlateNo: idx === 0 ? (ptAddon.carPlateNo ?? '') : '',
+      }));
+    }
+    return [];
+  }, [
+    formData?.hasPrivateTransport,
+    formData?.privateTransportVehicles,
+    booking.privateTransportVehicles,
+    booking.addons,
+  ]);
+
   const invoiceShowLimo = Boolean(formData?.hasLimousine ?? booking.hasLimousine);
   const invoiceShowShopping = Boolean(formData?.hasShopping ?? booking.hasShopping);
   const invoiceShowSecurity = Boolean(formData?.hasSecurity ?? booking.hasSecurity);
   const invoiceShowWheelchair = Boolean(formData?.hasWheelchair ?? booking.hasWheelchair);
+  const invoiceShowPrivateTransport = Boolean(
+    formData?.hasPrivateTransport
+      ?? (resolvedPrivateTransportVehicles.length > 0 || booking.hasPrivateTransport),
+  );
   const invoiceShowLoungeExt = Boolean(
     formData?.hasLoungeExtension
     ?? booking.addons?.some((a) => a.name === 'Lounge Extension'),
@@ -1055,6 +1115,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     'Lounge Extension',
     'Wheelchair Assistance',
     'Security Escort Service',
+    'Private Transport',
   ]);
   const invoiceCatalogRows = [
     ...(booking.addons ?? [])
@@ -1243,6 +1304,17 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           });
         } else if (selectedAddon === 'Security Escort Service') {
           onFormChange({ hasSecurity: true, ...staged });
+        } else if (selectedAddon === 'Private Transport') {
+          const addCount = Math.max(1, addonQty || 1);
+          const addedVehicles = resizePtVehicles(ptDraftVehicles, addCount);
+          const existingVehicles = formData.hasPrivateTransport
+            ? (formData.privateTransportVehicles ?? [])
+            : [];
+          onFormChange({
+            hasPrivateTransport: true,
+            privateTransportVehicles: [...existingVehicles, ...addedVehicles],
+            ...staged,
+          });
         } else if (selectedAddon === 'Lounge Extension') {
           const prevHours = formData.hasLoungeExtension
             ? Math.max(1, formData.loungeExtensionQty ?? 1)
@@ -1283,6 +1355,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     setLimoStops([{ id: 1, type: 'Pick-up', location: '' }]);
     setLimoPickupTimeDraft('');
     setWheelchairPassenger('');
+    setPtDraftVehicles([{ driverName: '', driverContact: '', carPlateNo: '' }]);
   };
 
   const resolvedPriceOverrideReason = priceOverrideReasonProp !== undefined
@@ -1366,6 +1439,17 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           quantity: Number(
             booking.addons?.find((a) => a.name === 'Wheelchair Assistance')?.quantity ?? 1,
           ),
+        }]
+      : []),
+    ...(invoiceShowPrivateTransport
+      ? [{
+          overrideKey: 'addon:Private Transport',
+          catalogUnitPrice: Number(
+            bookableItemPrices?.['Private Transport']
+              ?? booking.addons?.find((a) => a.name === 'Private Transport')?.unitPrice
+              ?? 0,
+          ),
+          quantity: Math.max(1, resolvedPrivateTransportVehicles.length),
         }]
       : []),
     // Occurrence-index duplicate catalog names (addon:Name / addon:Name#N)
@@ -2288,6 +2372,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     || invoiceShowShopping
     || invoiceShowSecurity
     || invoiceShowWheelchair
+    || invoiceShowPrivateTransport
     || invoiceCatalogRows.length > 0;
   const serviceItemsPayable = computeServiceItemsPayable({
     orderItemsSubtotal,
@@ -3983,7 +4068,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 </>
               )}
 
-              {!(invoiceShowLimo || invoiceShowShopping || invoiceShowSecurity || invoiceShowWheelchair || invoiceShowLoungeExt || invoiceCatalogRows.length > 0) && (
+              {!(invoiceShowLimo || invoiceShowShopping || invoiceShowSecurity || invoiceShowWheelchair || invoiceShowPrivateTransport || invoiceShowLoungeExt || invoiceCatalogRows.length > 0) && (
                 <tr>
                   <td colSpan={5} className="px-4 py-2 text-sm text-gray-500">
                     No services selected. Search below to add a special or catalog service.
@@ -4658,6 +4743,232 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 );
               })()}
 
+              {invoiceShowPrivateTransport && (() => {
+                const ptAddon = booking.addons?.find((a) => a.name === 'Private Transport');
+                const vehicles = resolvedPrivateTransportVehicles.length > 0
+                  ? resolvedPrivateTransportVehicles
+                  : [{ driverName: '', driverContact: '', carPlateNo: '' }];
+                const qty = vehicles.length;
+                const catalog = Number(
+                  bookableItemPrices?.['Private Transport']
+                    ?? ptAddon?.unitPrice
+                    ?? 0,
+                );
+                const updateVehicleField = (
+                  vIdx: number,
+                  field: 'driverName' | 'driverContact' | 'carPlateNo',
+                  value: string,
+                ) => {
+                  const next = vehicles.map((v, i) => (
+                    i === vIdx ? { ...v, [field]: value } : v
+                  ));
+                  onFormChange?.({
+                    hasPrivateTransport: true,
+                    privateTransportVehicles: next,
+                  });
+                };
+                const setVehicleCount = (nextQty: number) => {
+                  const safe = Math.max(1, Math.floor(Number(nextQty) || 1));
+                  onFormChange?.({
+                    hasPrivateTransport: true,
+                    privateTransportVehicles: resizePtVehicles(vehicles, safe),
+                  });
+                };
+                return (
+                  <>
+                    <tr data-testid="invoice-additional-private-transport-row">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Car className="w-4 h-4 text-teal-600" />
+                          <div>
+                            <p className="font-medium">Private Transport</p>
+                            <p className="text-xs text-gray-500">
+                              Self-arranged vehicle arrival ({qty} vehicle{qty !== 1 ? 's' : ''})
+                            </p>
+                          </div>
+                          {renderAddonRemove('Private Transport', () => {
+                            onFormChange?.({
+                              hasPrivateTransport: false,
+                              privateTransportVehicles: [],
+                            });
+                          })}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        {onFormChange ? (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setVehicleCount(qty - 1)}
+                              disabled={qty <= 1}
+                              className="p-1 rounded border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-30"
+                              aria-label="Decrease private transport vehicles"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              value={qty}
+                              onChange={(e) => setVehicleCount(parseInt(e.target.value, 10) || 1)}
+                              className="w-14 px-2 py-1 border rounded text-center"
+                              min="1"
+                              data-testid="service-items-qty-addon:Private Transport"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setVehicleCount(qty + 1)}
+                              className="p-1 rounded border border-gray-300 bg-white hover:bg-gray-50"
+                              aria-label="Increase private transport vehicles"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-gray-700">{qty}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <UnitPriceInput
+                          overrideKey="addon:Private Transport"
+                          catalogUnit={catalog}
+                          itemOverrides={itemOverrides}
+                          onItemOverrideChange={onFormChange ? writeItemOverride : undefined}
+                          readOnly={!onFormChange}
+                          testId="service-items-unit-price-addon:Private Transport"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <LineItemDiscountInput
+                          overrideKey="addon:Private Transport"
+                          catalogUnit={catalog}
+                          qty={qty}
+                          itemOverrides={itemOverrides}
+                          onItemOverrideChange={onFormChange ? writeItemOverride : undefined}
+                          amountTestId="service-items-discount-amount-addon:Private Transport"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium">
+                        <LineItemSubtotalLabel
+                          itemOverrides={itemOverrides}
+                          overrideKey="addon:Private Transport"
+                          catalogUnit={catalog}
+                          qty={qty}
+                        />
+                      </td>
+                    </tr>
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-4 py-3 bg-teal-50/40"
+                        data-testid="service-items-private-transport-vehicles"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <Car className="w-4 h-4 text-teal-700" />
+                              <p className="text-xs font-medium text-teal-900">
+                                Driver &amp; Vehicle Details ({qty} vehicle{qty !== 1 ? 's' : ''})
+                              </p>
+                            </div>
+                            {onFormChange && (
+                              <button
+                                type="button"
+                                onClick={() => setVehicleCount(qty + 1)}
+                                className="inline-flex items-center gap-1 text-xs text-teal-700 hover:text-teal-900"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                Add vehicle
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-1 gap-3">
+                            {vehicles.map((vehicle, vIdx) => (
+                              <div
+                                key={`pt-vehicle-${vIdx}`}
+                                className="rounded-md border border-teal-200/80 bg-white p-3"
+                                data-testid={`private-transport-vehicle-${vIdx}`}
+                              >
+                                <div className="flex items-center justify-between mb-2">
+                                  <span className="text-xs font-semibold text-teal-900">
+                                    Vehicle {vIdx + 1}
+                                  </span>
+                                  {onFormChange && vehicles.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const next = vehicles.filter((_, i) => i !== vIdx);
+                                        onFormChange({
+                                          hasPrivateTransport: true,
+                                          privateTransportVehicles: next,
+                                        });
+                                      }}
+                                      className="text-xs text-gray-400 hover:text-red-600"
+                                      aria-label={`Remove vehicle ${vIdx + 1}`}
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                  <div>
+                                    <label className="text-xs text-gray-600 block mb-1">
+                                      Driver Name
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={vehicle.driverName}
+                                      onChange={(e) =>
+                                        updateVehicleField(vIdx, 'driverName', e.target.value)
+                                      }
+                                      readOnly={!onFormChange}
+                                      placeholder="Driver full name"
+                                      className="w-full px-2.5 py-1.5 border rounded text-sm bg-white read-only:bg-gray-50"
+                                      data-testid={`private-transport-driver-name-${vIdx}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-xs text-gray-600 block mb-1">
+                                      Driver Contact No.
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={vehicle.driverContact}
+                                      onChange={(e) =>
+                                        updateVehicleField(vIdx, 'driverContact', e.target.value)
+                                      }
+                                      readOnly={!onFormChange}
+                                      placeholder="+852 XXXX XXXX"
+                                      className="w-full px-2.5 py-1.5 border rounded text-sm bg-white read-only:bg-gray-50"
+                                      data-testid={`private-transport-driver-contact-${vIdx}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-xs text-gray-600 block mb-1">
+                                      Car Plate No.
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={vehicle.carPlateNo}
+                                      onChange={(e) =>
+                                        updateVehicleField(vIdx, 'carPlateNo', e.target.value)
+                                      }
+                                      readOnly={!onFormChange}
+                                      placeholder="e.g. HK1234"
+                                      className="w-full px-2.5 py-1.5 border rounded text-sm bg-white read-only:bg-gray-50"
+                                      data-testid={`private-transport-car-plate-${vIdx}`}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  </>
+                );
+              })()}
+
               {invoiceCatalogRows.map((row) => (
                 <tr key={`invoice-catalog-${row.name}`} data-testid="invoice-additional-catalog-row">
                   <td className="px-4 py-3">
@@ -4925,7 +5236,13 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                     <input
                       type="number"
                       value={addonQty}
-                      onChange={e => setAddonQty(Math.max(1, parseInt(e.target.value) || 1))}
+                      onChange={e => {
+                        const nextQty = Math.max(1, parseInt(e.target.value) || 1);
+                        setAddonQty(nextQty);
+                        if (selectedAddon === 'Private Transport') {
+                          setPtDraftVehicles(prev => resizePtVehicles(prev, nextQty));
+                        }
+                      }}
                       className="w-20 px-2 py-1 border rounded text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-auto [&::-webkit-inner-spin-button]:appearance-auto"
                       min="1"
                     />
@@ -5080,6 +5397,75 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                         </div>
                       )}
                       <p className="text-xs text-gray-400">As shown on travel document</p>
+                    </div>
+                  </td>
+                </tr>
+              )}
+
+              {selectedAddon === 'Private Transport' && (
+                <tr className="bg-teal-50/40 border-t border-teal-100">
+                  <td colSpan={5} className="px-4 py-3">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Car className="w-4 h-4 text-teal-700" />
+                      <p className="text-xs font-medium text-teal-900">
+                        Private Transport Vehicles ({Math.max(1, addonQty)})
+                      </p>
+                    </div>
+                    <div className="space-y-2.5">
+                      {resizePtVehicles(ptDraftVehicles, Math.max(1, addonQty)).map((veh, vIdx) => (
+                        <div
+                          key={`add-pt-veh-${vIdx}`}
+                          className="rounded-md border border-teal-200/80 bg-white p-3"
+                        >
+                          <p className="text-xs font-semibold text-teal-900 mb-2">
+                            Vehicle {vIdx + 1}
+                          </p>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <div>
+                              <label className="text-xs text-gray-600 block mb-1">Driver Name</label>
+                              <input
+                                type="text"
+                                value={veh.driverName}
+                                onChange={(e) => {
+                                  const next = resizePtVehicles(ptDraftVehicles, Math.max(1, addonQty));
+                                  next[vIdx] = { ...next[vIdx], driverName: e.target.value };
+                                  setPtDraftVehicles(next);
+                                }}
+                                placeholder="Driver full name"
+                                className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-600 block mb-1">Driver Contact No.</label>
+                              <input
+                                type="text"
+                                value={veh.driverContact}
+                                onChange={(e) => {
+                                  const next = resizePtVehicles(ptDraftVehicles, Math.max(1, addonQty));
+                                  next[vIdx] = { ...next[vIdx], driverContact: e.target.value };
+                                  setPtDraftVehicles(next);
+                                }}
+                                placeholder="+852 XXXX XXXX"
+                                className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-600 block mb-1">Car Plate No.</label>
+                              <input
+                                type="text"
+                                value={veh.carPlateNo}
+                                onChange={(e) => {
+                                  const next = resizePtVehicles(ptDraftVehicles, Math.max(1, addonQty));
+                                  next[vIdx] = { ...next[vIdx], carPlateNo: e.target.value };
+                                  setPtDraftVehicles(next);
+                                }}
+                                placeholder="e.g. HK1234"
+                                className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </td>
                 </tr>

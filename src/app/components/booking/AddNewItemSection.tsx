@@ -4,6 +4,7 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import {
+  Car,
   CheckCircle,
   MapPin,
   Minus,
@@ -31,10 +32,17 @@ export interface AddNewItemLimoStop {
   location: string;
 }
 
+export interface AddNewItemPrivateTransportVehicle {
+  driverName: string;
+  driverContact: string;
+  carPlateNo: string;
+}
+
 export type AddNewItemResult = (
   | { kind: 'limousine'; limoStops: AddNewItemLimoStop[] }
   | { kind: 'wheelchair'; passenger: string }
   | { kind: 'security' }
+  | { kind: 'private_transport'; vehicles: AddNewItemPrivateTransportVehicle[] }
   | { kind: 'lounge'; qty: number }
   | { kind: 'catalog'; name: string; quantity: number }
 ) & {
@@ -120,6 +128,21 @@ export function AddNewItemSection({
     { id: 1, type: 'Pick-up', location: '' },
   ]);
   const [wheelchairPassenger, setWheelchairPassenger] = useState('');
+  const [ptVehicles, setPtVehicles] = useState<AddNewItemPrivateTransportVehicle[]>([
+    { driverName: '', driverContact: '', carPlateNo: '' },
+  ]);
+
+  const resizePtVehicles = (
+    current: AddNewItemPrivateTransportVehicle[],
+    targetCount: number,
+  ): AddNewItemPrivateTransportVehicle[] => {
+    const safe = Math.max(1, Math.floor(Number(targetCount) || 1));
+    return Array.from({ length: safe }, (_, idx) => ({
+      driverName: current[idx]?.driverName ?? '',
+      driverContact: current[idx]?.driverContact ?? '',
+      carPlateNo: current[idx]?.carPlateNo ?? '',
+    }));
+  };
 
   const addLimoStop = () =>
     setLimoStops((prev) => [...prev, { id: Date.now(), type: 'Destination', location: '' }]);
@@ -135,6 +158,7 @@ export function AddNewItemSection({
     setAddonDiscount('0');
     setLimoStops([{ id: 1, type: 'Pick-up', location: '' }]);
     setWheelchairPassenger('');
+    setPtVehicles([{ driverName: '', driverContact: '', carPlateNo: '' }]);
     setAddonSearch('');
     setShowAddonDropdown(false);
   };
@@ -149,6 +173,7 @@ export function AddNewItemSection({
     setShowAddonDropdown(false);
     setLimoStops([{ id: 1, type: 'Pick-up', location: '' }]);
     setWheelchairPassenger('');
+    setPtVehicles([{ driverName: '', driverContact: '', carPlateNo: '' }]);
   };
 
   const handleAddItem = () => {
@@ -187,6 +212,12 @@ export function AddNewItemSection({
       onAdd({ kind: 'wheelchair', passenger: wheelchairPassenger.trim(), ...priceFields });
     } else if (selectedAddon === 'Security Escort Service') {
       onAdd({ kind: 'security', ...priceFields });
+    } else if (selectedAddon === 'Private Transport') {
+      onAdd({
+        kind: 'private_transport',
+        vehicles: resizePtVehicles(ptVehicles, qty),
+        ...priceFields,
+      });
     } else if (selectedAddon === 'Lounge Extension') {
       onAdd({
         kind: 'lounge',
@@ -342,7 +373,13 @@ export function AddNewItemSection({
             <input
               type="number"
               value={addonQty}
-              onChange={(e) => setAddonQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              onChange={(e) => {
+                const nextQty = Math.max(1, parseInt(e.target.value, 10) || 1);
+                setAddonQty(nextQty);
+                if (selectedAddon === 'Private Transport') {
+                  setPtVehicles((prev) => resizePtVehicles(prev, nextQty));
+                }
+              }}
               className="w-20 px-2 py-1 border rounded text-center bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-auto [&::-webkit-inner-spin-button]:appearance-auto"
               min={1}
             />
@@ -484,6 +521,73 @@ export function AddNewItemSection({
           </div>
         )}
 
+        {selectedAddon === 'Private Transport' && (
+          <div className="rounded-md border border-teal-100 bg-teal-50/40 p-3">
+            <div className="flex items-center gap-2 mb-2">
+              <Car className="w-4 h-4 text-teal-700" />
+              <p className="text-xs font-medium text-teal-900">
+                Private Transport Vehicles ({Math.max(1, addonQty)})
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              {resizePtVehicles(ptVehicles, Math.max(1, addonQty)).map((veh, vIdx) => (
+                <div
+                  key={`add-pt-card-${vIdx}`}
+                  className="rounded-md border border-teal-200/80 bg-white p-3"
+                >
+                  <p className="text-xs font-semibold text-teal-900 mb-2">
+                    Vehicle {vIdx + 1}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Driver Name</label>
+                      <input
+                        type="text"
+                        value={veh.driverName}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], driverName: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="Driver full name"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Driver Contact No.</label>
+                      <input
+                        type="text"
+                        value={veh.driverContact}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], driverContact: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="+852 XXXX XXXX"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Car Plate No.</label>
+                      <input
+                        type="text"
+                        value={veh.carPlateNo}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], carPlateNo: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="e.g. HK1234"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col gap-1">
           <label className="text-xs text-gray-600 mb-[10px]">Remarks by Staff:</label>
           <textarea
@@ -523,7 +627,13 @@ export function AddNewItemSection({
             <input
               type="number"
               value={addonQty}
-              onChange={(e) => setAddonQty(Math.max(1, parseInt(e.target.value, 10) || 1))}
+              onChange={(e) => {
+                const nextQty = Math.max(1, parseInt(e.target.value, 10) || 1);
+                setAddonQty(nextQty);
+                if (selectedAddon === 'Private Transport') {
+                  setPtVehicles((prev) => resizePtVehicles(prev, nextQty));
+                }
+              }}
               className="w-20 px-2 py-1 border rounded text-center bg-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-auto [&::-webkit-inner-spin-button]:appearance-auto"
               min={1}
             />
@@ -664,6 +774,74 @@ export function AddNewItemSection({
                 data-testid="service-items-add-wheelchair-passenger-input"
               />
             )}
+          </td>
+        </tr>
+      )}
+      {selectedAddon === 'Private Transport' && (
+        <tr className="bg-teal-50/40 border-t border-teal-100">
+          <td colSpan={5} className="px-4 py-3">
+            <div className="flex items-center gap-2 mb-2">
+              <Car className="w-4 h-4 text-teal-700" />
+              <p className="text-xs font-medium text-teal-900">
+                Private Transport Vehicles ({Math.max(1, addonQty)})
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              {resizePtVehicles(ptVehicles, Math.max(1, addonQty)).map((veh, vIdx) => (
+                <div
+                  key={`add-pt-row-${vIdx}`}
+                  className="rounded-md border border-teal-200/80 bg-white p-3"
+                >
+                  <p className="text-xs font-semibold text-teal-900 mb-2">
+                    Vehicle {vIdx + 1}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Driver Name</label>
+                      <input
+                        type="text"
+                        value={veh.driverName}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], driverName: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="Driver full name"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Driver Contact No.</label>
+                      <input
+                        type="text"
+                        value={veh.driverContact}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], driverContact: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="+852 XXXX XXXX"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-600 block mb-1">Car Plate No.</label>
+                      <input
+                        type="text"
+                        value={veh.carPlateNo}
+                        onChange={(e) => {
+                          const next = resizePtVehicles(ptVehicles, Math.max(1, addonQty));
+                          next[vIdx] = { ...next[vIdx], carPlateNo: e.target.value };
+                          setPtVehicles(next);
+                        }}
+                        placeholder="e.g. HK1234"
+                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </td>
         </tr>
       )}

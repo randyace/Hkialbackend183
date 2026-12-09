@@ -163,6 +163,15 @@ interface PendingBooking {
     destinations?: string[];
     pickupTime?: string;
     passenger?: string;
+    driverName?: string;
+    driverContact?: string;
+    carPlateNo?: string;
+    privateTransportVehicles?: Array<{
+      driverName: string;
+      driverContact: string;
+      carPlateNo: string;
+      hotelName?: string;
+    }>;
   }>;
   // Transit 2-leg round-trip from `advanced_details.flight.legs`.
   legs?: Array<{
@@ -215,6 +224,13 @@ interface PendingBooking {
   supervisorRejectionReason?: string;
   supervisorRejectedAt?: string;
   supervisorRejectedByName?: string;
+  hasPrivateTransport?: boolean;
+  privateTransportVehicles?: Array<{
+    driverName: string;
+    driverContact: string;
+    carPlateNo: string;
+    hotelName?: string;
+  }>;
 }
 
 // ── Supplementary Mock Data ───────────────────────────────────────────────────
@@ -642,6 +658,21 @@ export function BookingReviewPage({
   const hasPrivateSales = isStandalonePreview
     ? id % 9 === 0
     : Boolean(booking.hasPrivateSales) || hasPrivateSalesAddon;
+  const privateTransportAddon = (booking.addons ?? []).find((a) => addonNameEq(a, 'Private Transport'));
+  const privateTransportVehicles = isStandalonePreview
+    ? []
+    : (booking.privateTransportVehicles && booking.privateTransportVehicles.length > 0
+      ? booking.privateTransportVehicles
+      : (privateTransportAddon?.privateTransportVehicles ?? []));
+  const hasPrivateTransport = !isStandalonePreview && (
+    Boolean(booking.hasPrivateTransport)
+    || privateTransportVehicles.length > 0
+    || Boolean(privateTransportAddon)
+  );
+  const privateTransportVehicleCount = Math.max(
+    privateTransportVehicles.length,
+    Number(privateTransportAddon?.quantity ?? 0) || 0,
+  );
   const wheelchairRecipient = (
     booking.wheelchairPassenger
     || (booking.addons ?? []).find((a) => addonNameEq(a, 'Wheelchair Assistance'))?.passenger
@@ -1540,6 +1571,40 @@ export function BookingReviewPage({
                 </div>
                 {hasPrivateSales && <CheckCircle className="w-4 h-4 text-amber-500 ml-auto" />}
               </div>
+              {hasPrivateTransport && (
+                <div
+                  className="flex items-start gap-2 p-3 rounded-lg border bg-teal-50 border-teal-200"
+                  data-testid="review-lane-a-private-transport"
+                >
+                  <Car className="w-5 h-5 text-teal-600 mt-0.5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-teal-800">Private Transport</p>
+                    <p className="text-xs text-gray-500">
+                      {privateTransportVehicleCount > 1
+                        ? `Included (${privateTransportVehicleCount} vehicles)`
+                        : 'Included (1 vehicle)'}
+                    </p>
+                    {privateTransportVehicles.length > 0 && (
+                      <div className="mt-1 space-y-0.5" data-testid="review-private-transport-vehicles">
+                        {privateTransportVehicles.map((v, vIdx) => {
+                          const parts = [
+                            v.carPlateNo?.trim() ? `Plate: ${v.carPlateNo.trim()}` : '',
+                            v.driverName?.trim() ? `Driver: ${v.driverName.trim()}` : '',
+                            v.driverContact?.trim() ? v.driverContact.trim() : '',
+                          ].filter(Boolean);
+                          return (
+                            <p key={`rev-pt-${vIdx}`} className="text-xs text-teal-800">
+                              {privateTransportVehicles.length > 1 ? `Vehicle ${vIdx + 1}: ` : ''}
+                              {parts.length > 0 ? parts.join(' · ') : 'Details not specified'}
+                            </p>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                  <CheckCircle className="w-4 h-4 text-teal-500 ml-auto mt-0.5 shrink-0" />
+                </div>
+              )}
               {catalogAddons.map((addon, idx) => {
                 const qty = Number(addon.quantity ?? 1);
                 return (
@@ -1636,6 +1701,9 @@ export function BookingReviewPage({
                             <div className="flex items-start gap-2">
                               {/limousine/i.test(row.label) && (
                                 <Car className="w-4 h-4 text-purple-600 mt-0.5 shrink-0" />
+                              )}
+                              {/private\s+transport/i.test(row.label) && (
+                                <Car className="w-4 h-4 text-teal-600 mt-0.5 shrink-0" />
                               )}
                               <div>
                                 <p className="font-medium">{row.label}</p>

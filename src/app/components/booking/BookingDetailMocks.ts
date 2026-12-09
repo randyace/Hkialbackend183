@@ -97,10 +97,17 @@ export interface Booking {
     pickupTime?: string;
     /** Wheelchair / specific-passenger addons. */
     passenger?: string;
-    /** Security / addons with a recipient. */
+    /** Security / Private Transport addons. */
     driverName?: string;
+    driverContact?: string;
     carPlateNo?: string;
     hotelName?: string;
+    privateTransportVehicles?: Array<{
+      driverName: string;
+      driverContact: string;
+      carPlateNo: string;
+      hotelName?: string;
+    }>;
   }>;
   // 2026-06-08 round 6.2.7 — Non-Flying Guest detail forms. The
   // parent-repo ViewBooking.nonFlyingGuestsList[] (bookingService.ts:165-174)
@@ -157,6 +164,16 @@ export interface Booking {
   isAdHoc?: boolean;
   hasLimousine?: boolean;
   hasShopping?: boolean;
+  hasWheelchair?: boolean;
+  hasSecurity?: boolean;
+  hasPrivateSales?: boolean;
+  hasPrivateTransport?: boolean;
+  privateTransportVehicles?: Array<{
+    driverName: string;
+    driverContact: string;
+    carPlateNo: string;
+    hotelName?: string;
+  }>;
   cutoffHours?: number;
   accountType?: 'Individual' | 'Corporate' | 'Agency';
   paymentMode?: 'Upfront' | 'On-Credit';

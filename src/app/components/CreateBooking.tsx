@@ -801,6 +801,12 @@ export interface CreateBookingProps {
     hasSecurity: boolean;
     securityQty: number;
     hasPrivateSales: boolean;
+    hasPrivateTransport?: boolean;
+    privateTransportVehicles?: Array<{
+      driverName: string;
+      driverContact: string;
+      carPlateNo: string;
+    }>;
     // Round 6.2.20 (2026-06-09) — Lounge Extension (with qty).
     // The wrapper maps these into the `addons.items[]` shape
     // that the backend AddonsSyncService expects, with
@@ -1592,6 +1598,10 @@ export function CreateBooking({
   const [hasSecurity, setHasSecurity] = useState(false);
   const [securityQty, setSecurityQty] = useState(1);
   const [hasPrivateSales, setHasPrivateSales] = useState(false);
+  const [hasPrivateTransport, setHasPrivateTransport] = useState(false);
+  const [privateTransportVehicles, setPrivateTransportVehicles] = useState<
+    Array<{ driverName: string; driverContact: string; carPlateNo: string }>
+  >([]);
   // (bookableItemPrices comes from the wrapper as a prop
   // — see `bookableItemPrices?: Record<string, number>`
   // in CreateBookingProps. No local state needed.)
@@ -1774,6 +1784,8 @@ export function CreateBooking({
       hasSecurity,
       securityQty,
       hasPrivateSales,
+      hasPrivateTransport,
+      privateTransportVehicles,
       // Round 6.2.20 (2026-06-09) — Lounge Extension
       // (with qty) per user directive.
       hasLoungeExtension,
@@ -1845,6 +1857,8 @@ export function CreateBooking({
     hasSecurity,
     securityQty,
     hasPrivateSales,
+    hasPrivateTransport,
+    privateTransportVehicles,
     // Round 6.2.20 (2026-06-09) — Lounge Extension deps.
     hasLoungeExtension,
     loungeExtensionQty,
@@ -2152,9 +2166,11 @@ export function CreateBooking({
           ? 'Wheelchair Assistance'
           : result.kind === 'security'
             ? 'Security Escort Service'
-            : result.kind === 'lounge'
-              ? 'Lounge Extension'
-              : result.name;
+            : result.kind === 'private_transport'
+              ? 'Private Transport'
+              : result.kind === 'lounge'
+                ? 'Lounge Extension'
+                : result.name;
 
     const incomingQty = Math.max(
       1,
@@ -2195,6 +2211,11 @@ export function CreateBooking({
     if (result.kind === 'security') {
       setHasSecurity(true);
       setSecurityQty(incomingQty);
+      return;
+    }
+    if (result.kind === 'private_transport') {
+      setHasPrivateTransport(true);
+      setPrivateTransportVehicles((prev) => [...prev, ...result.vehicles]);
       return;
     }
     if (result.kind === 'lounge') {
@@ -4172,7 +4193,7 @@ export function CreateBooking({
                     </td>
                   </tr>
 
-                  {!(hasLimousine || hasWheelchair || hasSecurity || hasLoungeExtension || catalogAddonSelections.length > 0) && (
+                  {!(hasLimousine || hasWheelchair || hasSecurity || hasPrivateTransport || hasLoungeExtension || catalogAddonSelections.length > 0) && (
                     <tr>
                       <td colSpan={5} className="px-4 py-2 text-sm text-gray-500">
                         No services selected. Search below to add a special or catalog service.
@@ -4457,6 +4478,145 @@ export function CreateBooking({
                           {`HK$${subtotal.toLocaleString()}`}
                         </td>
                       </tr>
+                    );
+                  })()}
+
+                  {hasPrivateTransport && (() => {
+                    const itemName = 'Private Transport';
+                    const vehicles = privateTransportVehicles.length > 0
+                      ? privateTransportVehicles
+                      : [{ driverName: '', driverContact: '', carPlateNo: '' }];
+                    const qty = vehicles.length;
+                    const unit = resolveAddonUnitPrice(itemName);
+                    const subtotal = resolveAddonSubtotal(itemName, qty);
+                    const setCount = (nextQty: number) => {
+                      const safe = Math.max(1, Math.floor(Number(nextQty) || 1));
+                      setPrivateTransportVehicles((prev) =>
+                        Array.from({ length: safe }, (_, idx) => ({
+                          driverName: prev[idx]?.driverName ?? '',
+                          driverContact: prev[idx]?.driverContact ?? '',
+                          carPlateNo: prev[idx]?.carPlateNo ?? '',
+                        })),
+                      );
+                    };
+                    return (
+                      <>
+                        <tr data-testid="create-addons-row-private-transport">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <Car className="w-4 h-4 text-teal-600" />
+                              <div>
+                                <p className="font-medium">Private Transport</p>
+                                <p className="text-xs text-gray-500">
+                                  Self-arranged vehicle arrival ({qty} vehicle{qty !== 1 ? 's' : ''})
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                aria-label="Remove Private Transport"
+                                data-testid="service-items-remove-Private Transport"
+                                onClick={() => {
+                                  setHasPrivateTransport(false);
+                                  setPrivateTransportVehicles([]);
+                                  clearItemOverride(itemName);
+                                }}
+                                className="ml-auto text-gray-400 hover:text-red-600 shrink-0"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <input
+                              type="number"
+                              min={1}
+                              value={qty}
+                              onChange={(e) => setCount(parseInt(e.target.value, 10) || 1)}
+                              className="w-20 px-2 py-1 border border-gray-300 rounded text-center text-sm bg-white"
+                              data-testid="service-items-qty-Private Transport"
+                            />
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {renderAddonUnitPriceInput(
+                              itemName,
+                              unit,
+                              'service-items-unit-price-addon:Private Transport',
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {renderAddonDiscountInput(itemName, unit)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-medium">
+                            {subtotal === 0 ? 'Complimentary' : `HK$${subtotal.toLocaleString()}`}
+                          </td>
+                        </tr>
+                        <tr>
+                          <td colSpan={5} className="px-4 py-3 bg-teal-50/40">
+                            <div className="space-y-2.5">
+                              {vehicles.map((veh, vIdx) => (
+                                <div
+                                  key={`create-pt-veh-${vIdx}`}
+                                  className="rounded-md border border-teal-200/80 bg-white p-3"
+                                >
+                                  <p className="text-xs font-semibold text-teal-900 mb-2">
+                                    Vehicle {vIdx + 1}
+                                  </p>
+                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                    <div>
+                                      <label className="text-xs text-gray-600 block mb-1">Driver Name</label>
+                                      <input
+                                        type="text"
+                                        value={veh.driverName}
+                                        onChange={(e) =>
+                                          setPrivateTransportVehicles((prev) => {
+                                            const base = prev.length > 0 ? [...prev] : [...vehicles];
+                                            base[vIdx] = { ...base[vIdx], driverName: e.target.value };
+                                            return base;
+                                          })
+                                        }
+                                        placeholder="Driver full name"
+                                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-xs text-gray-600 block mb-1">Driver Contact No.</label>
+                                      <input
+                                        type="text"
+                                        value={veh.driverContact}
+                                        onChange={(e) =>
+                                          setPrivateTransportVehicles((prev) => {
+                                            const base = prev.length > 0 ? [...prev] : [...vehicles];
+                                            base[vIdx] = { ...base[vIdx], driverContact: e.target.value };
+                                            return base;
+                                          })
+                                        }
+                                        placeholder="+852 XXXX XXXX"
+                                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="text-xs text-gray-600 block mb-1">Car Plate No.</label>
+                                      <input
+                                        type="text"
+                                        value={veh.carPlateNo}
+                                        onChange={(e) =>
+                                          setPrivateTransportVehicles((prev) => {
+                                            const base = prev.length > 0 ? [...prev] : [...vehicles];
+                                            base[vIdx] = { ...base[vIdx], carPlateNo: e.target.value };
+                                            return base;
+                                          })
+                                        }
+                                        placeholder="e.g. HK1234"
+                                        className="w-full px-2.5 py-1.5 border rounded text-sm bg-white"
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      </>
                     );
                   })()}
 
