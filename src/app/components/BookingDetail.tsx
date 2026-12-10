@@ -1641,17 +1641,6 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           testId: 'actions-send-confirmation-email',
         }]
       : []),
-    // Payment link: open Manage Invoices (InvoiceActionDialog) where staff
-    // can create/send the Adyen link — same live path as Manage Invoices.
-    ...(booking.paymentStatus === 'Pending' && booking.paymentMode === 'Upfront'
-      ? [{
-          key: 'generate-payment-link',
-          label: 'Generate Payment Link',
-          icon: <CreditCard className="w-4 h-4 mr-2" />,
-          onClick: () => setModalMode('invoice'),
-          testId: 'actions-generate-payment-link',
-        }]
-      : []),
     {
       key: 'movement-log',
       label: 'Movement Log',
