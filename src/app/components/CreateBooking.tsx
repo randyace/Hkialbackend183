@@ -1347,7 +1347,7 @@ export function CreateBooking({
   const [arrivalDate, setArrivalDate] = useState('');
   const [flightNo, setFlightNo] = useState('');
   const [flightTime, setFlightTime] = useState('');
-  const [flightOrigin, setFlightOrigin] = useState('');
+  const [flightOrigin, setFlightOrigin] = useState('HKG');
   const [flightDestination, setFlightDestination] = useState('');
   const [numberOfLuggage, setNumberOfLuggage] = useState(1);
   const [flightClass, setFlightClass] = useState<FlightClass | ''>('');
@@ -3155,7 +3155,16 @@ export function CreateBooking({
                   ...(showTransit ? [{ type: 'Transit' as FlightType, activeClass: 'bg-sky-600 border-sky-600 text-white', iconClass: 'rotate-90' }] : []),
                 ]).map(({ type: ft, activeClass, iconClass }) => (
                   <button key={ft} type="button"
-                    onClick={() => setFlightType(ft)}
+                    onClick={() => {
+                      setFlightType(ft);
+                      if (ft === 'Departure') {
+                        setFlightOrigin('HKG');
+                        setFlightDestination((prev) => (prev === 'HKG' ? '' : prev));
+                      } else if (ft === 'Arrival') {
+                        setFlightDestination('HKG');
+                        setFlightOrigin((prev) => (prev === 'HKG' ? '' : prev));
+                      }
+                    }}
                     className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border text-sm transition-colors ${
                       flightType === ft ? activeClass : 'border-gray-300 text-gray-600 hover:border-gray-400'
                     }`}
@@ -3274,12 +3283,13 @@ export function CreateBooking({
             {/* Origin — IATA typeahead (city / code search; stores 3-letter code) */}
             <div>
               <label className="text-sm font-medium block" style={{ marginBottom: '10px' }} htmlFor="create-flight-origin">
-                Origin (IATA)
+                {flightType === 'Departure' ? 'Origin (HKG)' : 'Origin (IATA)'}
               </label>
               <AirportTypeahead
                 id="create-flight-origin"
                 value={flightOrigin}
                 onChange={setFlightOrigin}
+                disabled={flightType === 'Departure'}
                 placeholder="Search IATA or city (e.g. LHR)"
                 data-testid="create-flight-origin"
               />
@@ -3292,7 +3302,7 @@ export function CreateBooking({
             {/* Destination — IATA typeahead (city / code search; stores 3-letter code) */}
             <div>
               <label className="text-sm font-medium block" style={{ marginBottom: '10px' }} htmlFor="create-flight-destination">
-                Destination (IATA)
+                {flightType === 'Arrival' ? 'Destination (HKG)' : 'Destination (IATA)'}
                 {showTransit && flightType === 'Transit'
                   ? <span className="ml-2 text-xs font-normal text-gray-400">— optional</span>
                   : null
@@ -3302,6 +3312,7 @@ export function CreateBooking({
                 id="create-flight-destination"
                 value={flightDestination}
                 onChange={setFlightDestination}
+                disabled={flightType === 'Arrival'}
                 placeholder={showTransit && flightType === 'Transit' ? 'May be unknown' : 'Search IATA or city (e.g. HKG)'}
                 data-testid="create-flight-destination"
               />

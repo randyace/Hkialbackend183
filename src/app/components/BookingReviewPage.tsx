@@ -38,6 +38,8 @@ interface PendingBooking {
   companyName?: string;
   suite: string;
   dateTime: string;
+  /** Canonical flight calendar date (`YYYY-MM-DD`, mapped from `bookings.flight_date` → `advanced_details.flight.arrivalDate` → `date_time`). */
+  arrivalDate?: string;
   flightNo: string;
   flightTime: string;
   flightOrigin?: string;
@@ -433,15 +435,22 @@ export function BookingReviewPage({
   const numberOfLuggage = isStandalonePreview
     ? 1 + (id % 3)
     : booking.numberOfLuggage;
-  const arrivalDate    = booking.flightType === 'Arrival'
-    ? booking.dateTime.split(' ')[0]
-    : (() => {
-        // Pure calendar +1 on Kind W date prefix (INV-X18) — never toISOString().
-        const m = booking.dateTime.split(' ')[0].match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (!m) return booking.dateTime.split(' ')[0];
-        const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1, 12));
-        return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
-      })();
+  const arrivalDate    = isStandalonePreview
+    ? (booking.flightType === 'Arrival'
+        ? booking.dateTime.split(' ')[0]
+        : (() => {
+            // Pure calendar +1 on Kind W date prefix (INV-X18) — never toISOString().
+            const m = booking.dateTime.split(' ')[0].match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return booking.dateTime.split(' ')[0];
+            const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1, 12));
+            return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+          })())
+    : ((booking.arrivalDate ?? '').trim() || booking.dateTime.split(' ')[0]);
+  const flightDateLabel = booking.flightType === 'Departure'
+    ? 'Departure Date'
+    : booking.flightType === 'Transit'
+      ? '1st Leg Arrival Date'
+      : 'Arrival Date';
 
   // Premiere Suite + Lounge Deluxe breakdown
   // 2026-06-15 — round 6.2.42 (bug "review page shows wrong per-suite
@@ -689,8 +698,14 @@ export function BookingReviewPage({
     0,
   );
   const transitLegs = isStandalonePreview ? [] : (booking.legs ?? []).filter((leg) => leg.flightNo || leg.flightTime);
-  const routeOrigin = (booking.flightOrigin ?? '').trim();
-  const routeDestination = (booking.flightDestination ?? '').trim();
+  const rawRouteOrigin = (booking.flightOrigin ?? '').trim();
+  const rawRouteDestination = (booking.flightDestination ?? '').trim();
+  const routeOrigin = !isStandalonePreview && booking.flightType === 'Departure'
+    ? 'HKG'
+    : rawRouteOrigin;
+  const routeDestination = !isStandalonePreview && booking.flightType === 'Arrival'
+    ? 'HKG'
+    : rawRouteDestination;
   const routeLabel = routeOrigin || routeDestination
     ? `${routeOrigin || '—'} → ${routeDestination || '—'}`
     : '—';
@@ -1174,8 +1189,8 @@ export function BookingReviewPage({
                   </span>
                 )}
               </Field>
-              <Field label="Arrival Date">
-                <span>{arrivalDate || '—'}</span>
+              <Field label={flightDateLabel}>
+                <span data-testid="review-flight-date">{arrivalDate || '—'}</span>
               </Field>
               <Field label="Flight Number">
                 <div className="flex items-center gap-2">

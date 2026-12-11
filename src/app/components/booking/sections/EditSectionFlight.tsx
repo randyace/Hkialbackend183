@@ -267,7 +267,26 @@ export function EditSectionFlight({
           <label className="block text-sm text-gray-600 mb-[10px]">Flight Type</label>
           <Select
             value={flightType}
-            onValueChange={v => onFormChange({ flightType: v as EditFlightType })}
+            onValueChange={v => {
+              const nextType = v as EditFlightType;
+              if (nextType === 'Departure') {
+                onFormChange({
+                  flightType: nextType,
+                  flightOrigin: 'HKG',
+                  flightDestination: formData.flightDestination === 'HKG' ? '' : formData.flightDestination,
+                });
+                return;
+              }
+              if (nextType === 'Arrival') {
+                onFormChange({
+                  flightType: nextType,
+                  flightOrigin: formData.flightOrigin === 'HKG' ? '' : formData.flightOrigin,
+                  flightDestination: 'HKG',
+                });
+                return;
+              }
+              onFormChange({ flightType: nextType });
+            }}
           >
             <SelectTrigger className={flightTypeError ? INPUT_ERROR_CLS : undefined}><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -315,23 +334,23 @@ export function EditSectionFlight({
 
         <div>
           <label className="block text-sm text-gray-600 mb-[10px]">
-            {flightType === 'Departure' ? 'Origin' : (flightType === 'Transit' ? 'Origin' : 'Destination (HKG)')}
+            {flightType === 'Departure' ? 'Origin (HKG)' : (flightType === 'Transit' ? 'Origin' : 'Destination (HKG)')}
           </label>
           <input
             type="text"
-            value={flightType === 'Departure' || flightType === 'Transit' ? (formData.flightOrigin ?? '') : 'HKG'}
-            onChange={e => (flightType === 'Departure' || flightType === 'Transit')
+            value={flightType === 'Transit' ? (formData.flightOrigin ?? '') : 'HKG'}
+            onChange={e => flightType === 'Transit'
               ? onFormChange({ flightOrigin: e.target.value.toUpperCase() })
               : undefined}
-            readOnly={flightType === 'Arrival'}
+            readOnly={flightType !== 'Transit'}
             className={`w-full border rounded-md px-3 py-2 text-sm uppercase ${
-              flightOriginError && (flightType === 'Departure' || flightType === 'Transit')
+              flightOriginError && flightType === 'Transit'
                 ? INPUT_ERROR_CLS
                 : INPUT_OK_CLS
-            }`}
+            }${flightType !== 'Transit' ? ' bg-gray-50 text-gray-600 cursor-not-allowed' : ''}`}
             placeholder="e.g. LHR"
           />
-          <FieldErrorHint message={flightType === 'Arrival' ? undefined : flightOriginError} />
+          <FieldErrorHint message={flightType !== 'Transit' ? undefined : flightOriginError} />
         </div>
 
         <div>
