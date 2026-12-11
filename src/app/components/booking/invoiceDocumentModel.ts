@@ -197,6 +197,15 @@ export function mapReceiptDescription(line: InvoiceBreakdownLine): string {
   const key = String(line.key ?? '');
   const label = String(line.label ?? key).trim();
   const product = String(line.product ?? '');
+  const subtotal = Number(line.subtotal ?? 0);
+
+  if (
+    (Number.isFinite(subtotal) && subtotal < 0)
+    || key.startsWith('membership_')
+    || key.endsWith('_discount')
+  ) {
+    return label || 'Discount';
+  }
 
   if (key === 'base' && product === 'premiere_suite') {
     return 'Basic Suite Service Rate';
@@ -246,9 +255,86 @@ export function buildVipPassengerSummary(
   return `(VIP: ${names.join(', ')})`;
 }
 
+const ROOM_OR_GUEST_LINE_KEYS = new Set([
+  'base',
+  'add_on_flying_guest',
+  'add_on_non_flying_guest',
+  'add_on_child_2_11_1_2',
+  'add_on_child_2_11_3_plus',
+  'add_on_additional_hour',
+  'additional_hour',
+  'membership_flying_guest_discount',
+  'membership_non_flying_guest_discount',
+]);
+
+export function resolveInvoiceLineProduct(
+  line: InvoiceBreakdownLine,
+  allLines: InvoiceBreakdownLine[],
+): string {
+  const explicit = String(line.product ?? '').trim();
+  if (explicit) return explicit;
+
+  const key = String(line.key ?? '');
+  const label = String(line.label ?? '');
+
+  if (
+    key === 'addons'
+    || key === 'add_on_limousine'
+    || key === 'membership_limousine_discount'
+    || key === 'pos_fnb_item'
+  ) {
+    return '';
+  }
+  if (key === 'membership_ps_free' || key === 'membership_ps_discount') {
+    return 'premiere_suite';
+  }
+  if (key === 'membership_ld_free' || key === 'membership_ld_guest_entry_discount') {
+    return 'lounge_deluxe';
+  }
+  if (key === 'promo_discount') {
+    if (/Promo free suite|\bPS fee/i.test(label)) return 'premiere_suite';
+    if (/Promo free lounge|\bLD fee/i.test(label)) return 'lounge_deluxe';
+    return '';
+  }
+
+  if (!ROOM_OR_GUEST_LINE_KEYS.has(key)) {
+    return '';
+  }
+
+  if (/Premiere Suite/i.test(label)) return 'premiere_suite';
+  if (/Lounge Deluxe/i.test(label)) return 'lounge_deluxe';
+
+  const taggedProducts = new Set<string>();
+  for (const other of allLines) {
+    const p = String(other?.product ?? '').trim();
+    if (p === 'premiere_suite' || p === 'lounge_deluxe') {
+      taggedProducts.add(p);
+    }
+  }
+  if (taggedProducts.size === 1) {
+    return [...taggedProducts][0];
+  }
+
+  return '';
+}
+
+function sortGroupLinesChargesFirst(lines: InvoicePreviewLine[]): InvoicePreviewLine[] {
+  const charges: InvoicePreviewLine[] = [];
+  const discounts: InvoicePreviewLine[] = [];
+  for (const line of lines) {
+    if (line.total < 0) {
+      discounts.push(line);
+    } else {
+      charges.push(line);
+    }
+  }
+  return [...charges, ...discounts];
+}
+
 /**
  * Group invoice snapshot lines by product category, matching the
- * PDF `buildReceiptSuiteGroupsFromProducts` fallback order.
+ * PDF `buildReceiptSuiteGroupsFromProducts` fallback order, and ensure
+ * positive/zero charges always appear ahead of negative discounts.
  */
 export function groupInvoiceBreakdownLines(
   breakdown: InvoiceBreakdownLine[] | undefined,
@@ -286,8 +372,9 @@ export function groupInvoiceBreakdownLines(
   const others: InvoicePreviewLine[] = [];
 
   for (const line of lines) {
-    const product = String(line.product ?? '');
-    const mapped = toPreview(line);
+    const product = resolveInvoiceLineProduct(line, lines);
+    const resolvedLine = product ? { ...line, product } : line;
+    const mapped = toPreview(resolvedLine);
     if (product === 'premiere_suite') {
       groups[0].lines.push(mapped);
     } else if (product === 'lounge_deluxe') {
@@ -297,9 +384,11 @@ export function groupInvoiceBreakdownLines(
     }
   }
 
-  const result = groups.filter((g) => g.lines.length > 0);
+  const result = groups
+    .filter((g) => g.lines.length > 0)
+    .map((g) => ({ ...g, lines: sortGroupLinesChargesFirst(g.lines) }));
   if (others.length > 0) {
-    result.push({ title: 'Others', product: '', lines: others });
+    result.push({ title: 'Others', product: '', lines: sortGroupLinesChargesFirst(others) });
   }
   return result;
 }
