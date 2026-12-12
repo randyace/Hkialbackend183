@@ -80,7 +80,9 @@ interface Contract {
   expiryDate: string;
   sessionsTotal: number;
   sessionsUsed: number;
-  status: 'Active' | 'Expiring Soon' | 'Expired';
+  pendingTotal?: number;
+  paymentStatus?: string;
+  status: 'Active' | 'Expiring Soon' | 'Expired' | 'Pending Payment' | 'Overdue' | 'Cancelled' | 'Refunded';
   notes?: string;
 }
 
@@ -137,12 +139,16 @@ function SessionBar({ used, total }: { used: number; total: number }) {
 }
 
 function ContractStatusBadge({ status }: { status: Contract['status'] }) {
-  const colors = {
+  const colors: Record<Contract['status'], string> = {
     'Active': 'bg-green-100 text-green-800',
     'Expiring Soon': 'bg-amber-100 text-amber-800',
-    'Expired': 'bg-red-100 text-red-800'
+    'Expired': 'bg-red-100 text-red-800',
+    'Pending Payment': 'bg-amber-100 text-amber-800 border border-amber-300',
+    'Overdue': 'bg-red-100 text-red-800 border border-red-300',
+    'Cancelled': 'bg-gray-100 text-gray-600 border border-gray-300',
+    'Refunded': 'bg-gray-100 text-gray-600 border border-gray-300',
   };
-  return <Badge className={colors[status]}>{status}</Badge>;
+  return <Badge className={colors[status] ?? 'bg-gray-100 text-gray-700'}>{status}</Badge>;
 }
 
 function BalanceBadge({ used, total }: { used: number; total: number }) {
@@ -642,7 +648,25 @@ export function CompanyEdit({
                     {/* Balance */}
                     <div className="col-span-3">
                       <p className="text-xs text-gray-500 mb-1">Session Balance</p>
-                      <SessionBar used={contract.sessionsUsed} total={contract.sessionsTotal} />
+                      {contract.paymentStatus && contract.paymentStatus.toLowerCase() !== 'paid' ? (
+                        <div className="min-w-[140px]">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-medium text-amber-700">
+                              {contract.status === 'Cancelled' || contract.status === 'Refunded'
+                                ? `${contract.status} — No active balance`
+                                : 'Unpaid — Pending activation'}
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-200 rounded-full h-2" />
+                          {contract.pendingTotal && contract.pendingTotal > 0 && contract.status !== 'Cancelled' && contract.status !== 'Refunded' ? (
+                            <p className="text-[11px] text-gray-500 mt-1">
+                              {contract.pendingTotal} {contract.pendingTotal === 1 ? 'session' : 'sessions'} upon payment
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <SessionBar used={contract.sessionsUsed} total={contract.sessionsTotal} />
+                      )}
                     </div>
 
                     {/* Status & Actions */}
