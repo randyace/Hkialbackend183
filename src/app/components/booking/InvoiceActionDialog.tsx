@@ -300,6 +300,15 @@ export function InvoiceActionDialog({
   const [billingAddress, setBillingAddress] = useState('');
   const [showBillingInfo, setShowBillingInfo] = useState(false);
   const [invoiceRemarks, setInvoiceRemarks] = useState('');
+  const [savedBillingSnapshot, setSavedBillingSnapshot] = useState<InvoiceBillingDetails>({
+    billingName: '',
+    billingCompany: '',
+    billingEmail: '',
+    billingPhone: '',
+    billingAddress: '',
+    showBillingInfo: false,
+    invoiceRemarks: '',
+  });
   const [additionalRecipientEmail, setAdditionalRecipientEmail] = useState('');
   const [ccContactEmail, setCcContactEmail] = useState(false);
 
@@ -343,6 +352,15 @@ export function InvoiceActionDialog({
       return;
     }
     // Hydrate Bill To once per open so typing is not clobbered by parent re-renders.
+    const initialBilling: InvoiceBillingDetails = {
+      billingName: (booking?.billingName ?? '').trim(),
+      billingCompany: (booking?.billingCompany ?? '').trim(),
+      billingEmail: (booking?.billingEmail ?? '').trim(),
+      billingPhone: (booking?.billingPhone ?? '').trim(),
+      billingAddress: (booking?.billingAddress ?? '').trim(),
+      showBillingInfo: Boolean(booking?.showBillingInfo),
+      invoiceRemarks: (booking?.invoiceRemarks ?? '').trim(),
+    };
     setBillingExpanded(true);
     setBillingName(booking?.billingName ?? '');
     setBillingCompany(booking?.billingCompany ?? '');
@@ -351,6 +369,7 @@ export function InvoiceActionDialog({
     setBillingAddress(booking?.billingAddress ?? '');
     setShowBillingInfo(Boolean(booking?.showBillingInfo));
     setInvoiceRemarks(booking?.invoiceRemarks ?? '');
+    setSavedBillingSnapshot(initialBilling);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- snapshot billing when modal opens
   }, [isOpen]);
 
@@ -380,6 +399,29 @@ export function InvoiceActionDialog({
     onClose();
   };
 
+  const buildCurrentBillingDetails = (): InvoiceBillingDetails => ({
+    billingName: billingName.trim(),
+    billingCompany: billingCompany.trim(),
+    billingEmail: billingEmail.trim(),
+    billingPhone: billingPhone.trim(),
+    billingAddress: billingAddress.trim(),
+    showBillingInfo,
+    invoiceRemarks: invoiceRemarks.trim(),
+  });
+
+  const hasUnsavedBillingDetails = (): boolean => {
+    const curr = buildCurrentBillingDetails();
+    return (
+      curr.billingName !== savedBillingSnapshot.billingName
+      || curr.billingCompany !== savedBillingSnapshot.billingCompany
+      || curr.billingEmail !== savedBillingSnapshot.billingEmail
+      || curr.billingPhone !== savedBillingSnapshot.billingPhone
+      || curr.billingAddress !== savedBillingSnapshot.billingAddress
+      || curr.showBillingInfo !== savedBillingSnapshot.showBillingInfo
+      || curr.invoiceRemarks !== savedBillingSnapshot.invoiceRemarks
+    );
+  };
+
   const handleSaveBillingDetails = async () => {
     if (!onSaveBillingDetails) {
       toast.error('Unable to save billing details', {
@@ -390,15 +432,9 @@ export function InvoiceActionDialog({
     if (billingSaving) return;
     setBillingSaving(true);
     try {
-      await onSaveBillingDetails({
-        billingName: billingName.trim(),
-        billingCompany: billingCompany.trim(),
-        billingEmail: billingEmail.trim(),
-        billingPhone: billingPhone.trim(),
-        billingAddress: billingAddress.trim(),
-        showBillingInfo,
-        invoiceRemarks: invoiceRemarks.trim(),
-      });
+      const current = buildCurrentBillingDetails();
+      await onSaveBillingDetails(current);
+      setSavedBillingSnapshot(current);
       toast.success('Billing details saved', {
         description: 'Invoice Bill To will use these values on the next PDF / send.',
       });
@@ -827,6 +863,14 @@ export function InvoiceActionDialog({
     setBusyKey(key);
     const emailOpts = buildSendEmailPayload();
     try {
+      // Auto-persist any edited Bill-To / Invoice Remarks before generating &
+      // emailing the PDF so staff never have to touch Save All Changes (or even
+      // click Save Billing Details separately).
+      if (onSaveBillingDetails && hasUnsavedBillingDetails()) {
+        const currentBilling = buildCurrentBillingDetails();
+        await onSaveBillingDetails(currentBilling);
+        setSavedBillingSnapshot(currentBilling);
+      }
       if (issuing) {
         if (onSendInvoice) {
           const result = await onSendInvoice(emailOpts);

@@ -829,7 +829,12 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   );
   // 2026-06-28 (round 6.2.73) — JSON hash of the last-emitted
   // value to prevent the emit↔sync feedback loop.
-  const lastEmittedPassengersRef = useRef<string>('');
+  // Pre-seed with the initial mount state so opening an untouched booking
+  // does not immediately emit a re-shaped array that marks `isEditDirty = true`
+  // ("Unsaved changes").
+  const lastEmittedPassengersRef = useRef<string>(
+    JSON.stringify(passengers.map(toEditPassenger)),
+  );
   // Emit local state → onPassengersChange when local changes.
   // Round 6.2.73 (lifted state): the parent wrapper merges
   // this into its `formData.passengers[]` so the master Save
@@ -1878,7 +1883,12 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // after a master Save refetch; emit local edits via
   // `onNonFlyingGuestsChange` so the lifted `formData` stays in sync.
   // Both useEffects share a JSON hash ref to avoid emit↔sync loop.
-  const lastEmittedNonFlyingRef = useRef<string>('');
+  // Pre-seed with the initial mount state so legacy bookings with positive NFG
+  // counts but no stored `nonFlyingGuests[]` names do not light up
+  // "Unsaved changes" on initial page load before staff touch anything.
+  const lastEmittedNonFlyingRef = useRef<string>(
+    JSON.stringify(nonFlyingGuests.map(toEditNonFlyingGuest)),
+  );
   useEffect(() => {
     if (onNonFlyingGuestsChange) {
       const next = nonFlyingGuests.map(toEditNonFlyingGuest);
