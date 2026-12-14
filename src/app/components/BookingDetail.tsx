@@ -642,17 +642,14 @@ export interface BookingDetailFullProps extends BookingDetailProps {
 
 /**
  * Cancel action gating for the Actions card.
- * CheckedIn/Completed/Cancelled/Rejected hide the button; Approved/Confirmed
- * stages a cancel CR so the label is "Request Cancellation".
+ * CheckedIn/Completed/Cancelled/Rejected hide the button; all other active
+ * bookings cancel immediately after confirmation dialog ("Cancel Booking").
  */
 export function resolveCancelBookingAction(
   status: string,
 ): { label: 'Request Cancellation' | 'Cancel Booking' } | null {
   if (['Cancelled', 'Rejected', 'Checked In', 'Completed'].includes(status)) {
     return null;
-  }
-  if (status === 'Approved' || status === 'Confirmed') {
-    return { label: 'Request Cancellation' };
   }
   return { label: 'Cancel Booking' };
 }
