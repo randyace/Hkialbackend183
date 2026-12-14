@@ -116,6 +116,7 @@ import { MergeReviewModal } from '../../../../common/MergeReviewModal';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Switch } from './ui/switch';
 import {
   Dialog,
   DialogContent,
@@ -535,8 +536,11 @@ export interface BookingDetailFullProps extends BookingDetailProps {
   isEditDirty?: boolean;
   /** Patch the lifted formData. The wrapper merges via shallow Object.assign. */
   onFormChange?: (patch: Partial<BookingFormData>) => void;
-  /** Master Save callback — receives the full formData. Wrapper does PUT + refetch. */
-  onSaveAllChanges?: (data: BookingFormData) => Promise<void> | void;
+  /** Master Save callback — receives the full formData (plus optional save options). Wrapper does PUT + refetch. */
+  onSaveAllChanges?: (
+    data: BookingFormData,
+    options?: { sendCustomerEmail?: boolean },
+  ) => Promise<void> | void;
   /** Master Save in-flight indicator (wrapper sets true during PUT). */
   isSavingAllChanges?: boolean;
   /** Staff roster for In-Charge Staff multi-select. Fetched from `/api/system/users`. */
@@ -671,6 +675,10 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   const canMergeProfiles = hasPermission(user, [PERMISSIONS.MERGE_PROFILES, PERMISSIONS.UPDATE_BOOKING]);
   const effectiveOnFormChange = readOnly ? undefined : onFormChange;
   const effectiveOnSaveAllChanges = readOnly ? undefined : onSaveAllChanges;
+  const [sendCustomerEmailOnSave, setSendCustomerEmailOnSave] = useState(true);
+  useEffect(() => {
+    setSendCustomerEmailOnSave(true);
+  }, [bookingId]);
   const [modalMode, setModalMode] = useState<InvoiceActionModalMode | null>(null);
 
   // ── Movement Log ─────────────────────────────────────────────────────────
@@ -2748,29 +2756,56 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
             </Button>
           )}
           {formData && effectiveOnSaveAllChanges && (
-            <Button
-              type="button"
-              onClick={() => {
-                const halfFilled = (formData.passengers ?? []).some((p) =>
-                  isSplitBirthdayIncomplete(p.birthdayYear, p.birthdayMonth),
-                );
-                if (halfFilled) {
-                  toast.error('Please complete the date of birth (both year and month).');
-                  return;
-                }
-                void effectiveOnSaveAllChanges(formData);
-              }}
-              disabled={isSavingAllChanges || hasGuestErrorsFinal || isEditDirty === false}
-              data-testid="booking-detail-master-save"
-              className="bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Save className="w-4 h-4 mr-1.5" />
-              {isSavingAllChanges
-                ? 'Saving…'
-                : isEditDirty === false
-                  ? 'No Changes'
-                  : 'Save All Changes'}
-            </Button>
+            <>
+              <div
+                className="flex items-center gap-2 rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5"
+                title="When turned off, saving this change will not send any notification email to the customer."
+                data-testid="booking-detail-send-customer-email-control"
+              >
+                <Switch
+                  id="booking-detail-send-customer-email-switch"
+                  data-testid="booking-detail-send-customer-email-switch"
+                  checked={sendCustomerEmailOnSave}
+                  onCheckedChange={setSendCustomerEmailOnSave}
+                  disabled={isSavingAllChanges}
+                />
+                <label
+                  htmlFor="booking-detail-send-customer-email-switch"
+                  className="text-xs font-medium text-gray-700 cursor-pointer select-none whitespace-nowrap"
+                >
+                  Send Email to Guest
+                </label>
+              </div>
+              <Button
+                type="button"
+                onClick={async () => {
+                  const halfFilled = (formData.passengers ?? []).some((p) =>
+                    isSplitBirthdayIncomplete(p.birthdayYear, p.birthdayMonth),
+                  );
+                  if (halfFilled) {
+                    toast.error('Please complete the date of birth (both year and month).');
+                    return;
+                  }
+                  const shouldSendEmail = sendCustomerEmailOnSave;
+                  if (shouldSendEmail) {
+                    await effectiveOnSaveAllChanges(formData);
+                  } else {
+                    await effectiveOnSaveAllChanges(formData, { sendCustomerEmail: false });
+                  }
+                  setSendCustomerEmailOnSave(true);
+                }}
+                disabled={isSavingAllChanges || hasGuestErrorsFinal || isEditDirty === false}
+                data-testid="booking-detail-master-save"
+                className="bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Save className="w-4 h-4 mr-1.5" />
+                {isSavingAllChanges
+                  ? 'Saving…'
+                  : isEditDirty === false
+                    ? 'No Changes'
+                    : 'Save All Changes'}
+              </Button>
+            </>
           )}
           {/* 2026-06-28 (round 6.2.72, Phase E) — `[Edit Booking
               (full editor)]` button REMOVED. Per Sky's pivot
