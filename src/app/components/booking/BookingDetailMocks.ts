@@ -161,6 +161,12 @@ export interface Booking {
   nonFlyingGuestsInPremiereSuite?: number;
   vipPassengersInLoungeDeluxe?: number;
   nonFlyingGuestsInLoungeDeluxe?: number;
+  premiereChildrenAge2To11?: number;
+  premiereChildrenUnder2?: number;
+  loungeChildrenAge2To11?: number;
+  loungeChildrenUnder2?: number;
+  childrenAge2To11?: number;
+  childrenUnder2?: number;
   isAdHoc?: boolean;
   hasLimousine?: boolean;
   hasShopping?: boolean;

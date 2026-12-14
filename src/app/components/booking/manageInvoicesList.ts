@@ -1,5 +1,9 @@
 import type { InvoiceHistoryEntry } from './BookingInvoiceDialog';
-import type { InvoiceBreakdownLine } from './invoiceDocumentModel';
+import {
+  appendComplimentaryGuestInvoiceLines,
+  type ComplimentaryGuestInvoiceContext,
+  type InvoiceBreakdownLine,
+} from './invoiceDocumentModel';
 
 /** Stable React key / testid for the synthetic master booking invoice. */
 export const VIRTUAL_MAIN_INVOICE_KEY = 'virtual-main-invoice';
@@ -26,6 +30,7 @@ export interface MasterInvoiceSource {
   totalAmount: number;
   priceBreakdown?: InvoiceBreakdownLine[];
   paymentStatus?: string | null;
+  complimentaryGuests?: ComplimentaryGuestInvoiceContext;
 }
 
 const SETTLED_INVOICE_STATUSES = new Set(['Paid', 'Voided', 'Refunded']);
@@ -50,7 +55,20 @@ export function buildManageInvoicesList(
   persisted: InvoiceHistoryEntry[],
   master: MasterInvoiceSource,
 ): InvoiceHistoryEntry[] {
-  const rows = Array.isArray(persisted) ? persisted : [];
+  const rawRows = Array.isArray(persisted) ? persisted : [];
+  const rows = master.complimentaryGuests
+    ? rawRows.map((entry) => (
+      isBookingFeeInvoice(entry)
+        ? {
+            ...entry,
+            priceBreakdown: appendComplimentaryGuestInvoiceLines(
+              entry.priceBreakdown,
+              master.complimentaryGuests,
+            ),
+          }
+        : entry
+    ))
+    : rawRows;
   if (hasActiveBookingFeeInvoice(rows)) {
     return rows;
   }
@@ -69,7 +87,10 @@ export function buildManageInvoicesList(
     totalAmount: baseTotal,
     subtotal: baseTotal,
     discountAmount: 0,
-    priceBreakdown: Array.isArray(master.priceBreakdown) ? master.priceBreakdown : [],
+    priceBreakdown: appendComplimentaryGuestInvoiceLines(
+      Array.isArray(master.priceBreakdown) ? master.priceBreakdown : [],
+      master.complimentaryGuests,
+    ),
     sentAt: null,
     createdAt: null,
     posOrderId: null,

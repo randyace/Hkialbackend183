@@ -213,6 +213,9 @@ export function mapReceiptDescription(line: InvoiceBreakdownLine): string {
   if (key === 'base' && product === 'lounge_deluxe') {
     return 'VIP Passenger ( Adult )';
   }
+  if (key === 'free_infant_under_2' || /infant|under\s*2/i.test(key) || /infant|under\s*2/i.test(label)) {
+    return 'VIP Passenger ( Infant )';
+  }
   if (/child/i.test(key) || /child/i.test(label)) {
     return 'VIP Passenger ( Children )';
   }
@@ -261,11 +264,237 @@ const ROOM_OR_GUEST_LINE_KEYS = new Set([
   'add_on_non_flying_guest',
   'add_on_child_2_11_1_2',
   'add_on_child_2_11_3_plus',
+  'free_child_2_11',
+  'free_infant_under_2',
   'add_on_additional_hour',
   'additional_hour',
   'membership_flying_guest_discount',
   'membership_non_flying_guest_discount',
 ]);
+
+export interface ComplimentaryGuestInvoiceContext {
+  premiereSuites?: number | null;
+  vipPassengersInPremiereSuite?: number | null;
+  vipPassengersInLoungeDeluxe?: number | null;
+  premiereChildrenAge2To11?: number | null;
+  premiereChildrenUnder2?: number | null;
+  loungeChildrenAge2To11?: number | null;
+  loungeChildrenUnder2?: number | null;
+  childrenAge2To11?: number | null;
+  childrenUnder2?: number | null;
+  passengers?: Array<{ ageGroup?: string | null }> | null;
+}
+
+function countAgeBandInSlice(
+  rows: Array<{ ageGroup?: string | null }>,
+  band: 'child' | 'infant',
+): number {
+  let count = 0;
+  for (const row of rows) {
+    const ag = String(row?.ageGroup ?? '').trim();
+    if (!ag) continue;
+    const isInfant = /infant|under\s*2|0\s*[-–]\s*1/i.test(ag);
+    if (band === 'infant' && isInfant) {
+      count += 1;
+    } else if (band === 'child' && !isInfant && /child|2\s*[-–]\s*11/i.test(ag)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * Idempotently insert $0 complimentary flying child (`VIP Passenger ( Children )`
+ * for Premiere Suite 1st–2nd child aged 2–11 per suite) and flying infant
+ * (`VIP Passenger ( Infant )` for Premiere Suite & Lounge Deluxe infants aged 0–1)
+ * lines into an invoice preview breakdown, matching `BookingDocumentPayload::appendComplimentaryGuestLines`.
+ */
+export function appendComplimentaryGuestInvoiceLines(
+  breakdown: InvoiceBreakdownLine[] | undefined,
+  ctx?: ComplimentaryGuestInvoiceContext,
+): InvoiceBreakdownLine[] {
+  const lines = Array.isArray(breakdown) ? breakdown : [];
+  if (lines.length === 0 || !ctx) {
+    return lines;
+  }
+
+  if (lines.every((l) => String(l?.key ?? '') === 'pos_fnb_item')) {
+    return lines;
+  }
+
+  let suiteCount = Math.max(0, Number(ctx.premiereSuites ?? 0) || 0);
+  if (suiteCount === 0) {
+    for (const line of lines) {
+      if (String(line.key ?? '') === 'base' && resolveInvoiceLineProduct(line, lines) === 'premiere_suite') {
+        suiteCount = Math.max(1, resolveBilledQuantity(line));
+        break;
+      }
+    }
+  }
+  const vipPs = Math.max(0, Number(ctx.vipPassengersInPremiereSuite ?? 0) || 0);
+  const vipLd = Math.max(0, Number(ctx.vipPassengersInLoungeDeluxe ?? 0) || 0);
+  if (suiteCount === 0 && vipPs > 0) {
+    suiteCount = 1;
+  }
+
+  let hasLdSignal = vipLd > 0;
+  if (!hasLdSignal) {
+    for (const line of lines) {
+      if (String(line.key ?? '') === 'base' && resolveInvoiceLineProduct(line, lines) === 'lounge_deluxe') {
+        hasLdSignal = true;
+        break;
+      }
+    }
+  }
+
+  let psKids = Math.max(0, Number(ctx.premiereChildrenAge2To11 ?? 0) || 0);
+  let psInfants = Math.max(0, Number(ctx.premiereChildrenUnder2 ?? 0) || 0);
+  let ldKids = Math.max(0, Number(ctx.loungeChildrenAge2To11 ?? 0) || 0);
+  let ldInfants = Math.max(0, Number(ctx.loungeChildrenUnder2 ?? 0) || 0);
+
+  const pax = Array.isArray(ctx.passengers) ? ctx.passengers : [];
+  const hasExplicitPaxAgeGroups = pax.some((p) => String(p?.ageGroup ?? '').trim() !== '');
+  const hasPerKindPaxSplit = vipPs > 0 || vipLd > 0;
+
+  if (hasExplicitPaxAgeGroups && hasPerKindPaxSplit) {
+    const psSlice = pax.slice(0, vipPs);
+    const ldSlice = pax.slice(vipPs, vipPs + vipLd);
+    psKids = countAgeBandInSlice(psSlice, 'child');
+    psInfants = countAgeBandInSlice(psSlice, 'infant');
+    ldKids = countAgeBandInSlice(ldSlice, 'child');
+    ldInfants = countAgeBandInSlice(ldSlice, 'infant');
+  } else {
+    if (psKids === 0 && ldKids === 0) {
+      const globalKids = Math.max(
+        0,
+        Number(ctx.childrenAge2To11 ?? 0) || (hasExplicitPaxAgeGroups ? countAgeBandInSlice(pax, 'child') : 0),
+      );
+      if (globalKids > 0) {
+        if (suiteCount > 0 && !hasLdSignal) psKids = globalKids;
+        else if (hasLdSignal && suiteCount === 0) ldKids = globalKids;
+      }
+    }
+    if (psInfants === 0 && ldInfants === 0) {
+      const globalInfants = Math.max(
+        0,
+        Number(ctx.childrenUnder2 ?? 0) || (hasExplicitPaxAgeGroups ? countAgeBandInSlice(pax, 'infant') : 0),
+      );
+      if (globalInfants > 0) {
+        if (suiteCount > 0 && !hasLdSignal) psInfants = globalInfants;
+        else if (hasLdSignal && suiteCount === 0) ldInfants = globalInfants;
+      }
+    }
+  }
+
+  let hasPsFreeChildLine = false;
+  let hasPsInfantLine = false;
+  let hasLdInfantLine = false;
+  for (const line of lines) {
+    const k = String(line.key ?? '');
+    const p = resolveInvoiceLineProduct(line, lines);
+    if (p === 'premiere_suite' && (k === 'free_child_2_11' || k === 'add_on_child_2_11_1_2')) {
+      hasPsFreeChildLine = true;
+    }
+    if (p === 'premiere_suite' && k === 'free_infant_under_2') {
+      hasPsInfantLine = true;
+    }
+    if (p === 'lounge_deluxe' && k === 'free_infant_under_2') {
+      hasLdInfantLine = true;
+    }
+  }
+
+  const freePsChildren = suiteCount > 0 && !hasPsFreeChildLine
+    ? Math.min(2 * suiteCount, psKids)
+    : 0;
+  const freePsInfants = suiteCount > 0 && !hasPsInfantLine ? psInfants : 0;
+  const freeLdInfants = hasLdSignal && !hasLdInfantLine ? ldInfants : 0;
+
+  if (freePsChildren <= 0 && freePsInfants <= 0 && freeLdInfants <= 0) {
+    return lines;
+  }
+
+  const insertForProduct = (
+    arr: InvoiceBreakdownLine[],
+    targetProduct: 'premiere_suite' | 'lounge_deluxe',
+    newLine: InvoiceBreakdownLine,
+    insertBeforeKeys: string[],
+    insertAfterKeys: string[],
+  ): InvoiceBreakdownLine[] => {
+    const next = [...arr];
+    for (let i = 0; i < next.length; i += 1) {
+      if (resolveInvoiceLineProduct(next[i], next) !== targetProduct) continue;
+      if (insertBeforeKeys.includes(String(next[i].key ?? ''))) {
+        next.splice(i, 0, newLine);
+        return next;
+      }
+    }
+    let afterIdx = -1;
+    for (let i = 0; i < next.length; i += 1) {
+      if (resolveInvoiceLineProduct(next[i], next) !== targetProduct) continue;
+      if (insertAfterKeys.includes(String(next[i].key ?? ''))) {
+        afterIdx = i;
+      }
+    }
+    if (afterIdx >= 0) {
+      next.splice(afterIdx + 1, 0, newLine);
+      return next;
+    }
+    next.push(newLine);
+    return next;
+  };
+
+  let out = [...lines];
+  if (freePsChildren > 0) {
+    out = insertForProduct(
+      out,
+      'premiere_suite',
+      {
+        key: 'free_child_2_11',
+        product: 'premiere_suite',
+        label: 'VIP Passenger ( Children )',
+        qty: freePsChildren,
+        unit_price: 0,
+        subtotal: 0,
+      },
+      ['add_on_child_2_11_3_plus'],
+      ['base', 'add_on_flying_guest', 'add_on_non_flying_guest'],
+    );
+  }
+  if (freePsInfants > 0) {
+    out = insertForProduct(
+      out,
+      'premiere_suite',
+      {
+        key: 'free_infant_under_2',
+        product: 'premiere_suite',
+        label: 'VIP Passenger ( Infant )',
+        qty: freePsInfants,
+        unit_price: 0,
+        subtotal: 0,
+      },
+      [],
+      ['free_child_2_11', 'add_on_child_2_11_1_2', 'add_on_child_2_11_3_plus', 'base', 'add_on_flying_guest', 'add_on_non_flying_guest'],
+    );
+  }
+  if (freeLdInfants > 0) {
+    out = insertForProduct(
+      out,
+      'lounge_deluxe',
+      {
+        key: 'free_infant_under_2',
+        product: 'lounge_deluxe',
+        label: 'VIP Passenger ( Infant )',
+        qty: freeLdInfants,
+        unit_price: 0,
+        subtotal: 0,
+      },
+      [],
+      ['add_on_child_2_11_1_2', 'add_on_child_2_11_3_plus', 'base'],
+    );
+  }
+
+  return out;
+}
 
 export function resolveInvoiceLineProduct(
   line: InvoiceBreakdownLine,

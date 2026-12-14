@@ -117,6 +117,12 @@ interface PendingBooking {
   nonFlyingGuestsInPremiereSuite?: number;
   vipPassengersInLoungeDeluxe?: number;
   nonFlyingGuestsInLoungeDeluxe?: number;
+  premiereChildrenAge2To11?: number;
+  premiereChildrenUnder2?: number;
+  loungeChildrenAge2To11?: number;
+  loungeChildrenUnder2?: number;
+  childrenAge2To11?: number;
+  childrenUnder2?: number;
   passengers?: Array<{
     title?: string;
     firstName?: string;
@@ -567,14 +573,36 @@ export function BookingReviewPage({
       totalAmount,
       priceBreakdown: booking.priceBreakdown,
       paymentStatus: booking.paymentStatus,
+      complimentaryGuests: {
+        premiereSuites: booking.numberOfPremiereSuites,
+        vipPassengersInPremiereSuite: booking.vipPassengersInPremiereSuite,
+        vipPassengersInLoungeDeluxe: booking.vipPassengersInLoungeDeluxe,
+        premiereChildrenAge2To11: booking.premiereChildrenAge2To11,
+        premiereChildrenUnder2: booking.premiereChildrenUnder2,
+        loungeChildrenAge2To11: booking.loungeChildrenAge2To11,
+        loungeChildrenUnder2: booking.loungeChildrenUnder2,
+        childrenAge2To11: booking.childrenAge2To11,
+        childrenUnder2: booking.childrenUnder2,
+        passengers: booking.passengers,
+      },
     })[0];
   }, [
     booking.amount,
     booking.bookingNo,
+    booking.childrenAge2To11,
+    booking.childrenUnder2,
     booking.finalAmountValue,
+    booking.loungeChildrenAge2To11,
+    booking.loungeChildrenUnder2,
+    booking.numberOfPremiereSuites,
+    booking.passengers,
     booking.paymentStatus,
+    booking.premiereChildrenAge2To11,
+    booking.premiereChildrenUnder2,
     booking.priceBreakdown,
     booking.totalPrice,
+    booking.vipPassengersInLoungeDeluxe,
+    booking.vipPassengersInPremiereSuite,
   ]);
 
   const invoiceVipSummary = useMemo(

@@ -741,13 +741,6 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
     (booking.priceBreakdown && booking.priceBreakdown.length > 0)
       ? booking.priceBreakdown
       : livePreviewBreakdown;
-  const allInvoices = buildManageInvoicesList(bookingInvoicesPersisted, {
-    bookingNo: booking.bookingNo,
-    totalAmount: bookingMasterTotal,
-    priceBreakdown: bookingMasterBreakdown,
-    paymentStatus: booking.paymentStatus,
-  });
-  const paidReceipts = filterPaidReceipts(allInvoices);
 
   // Editable guest fields — Premiere Suite
   // 2026-06-28 (round 6.2.73) — local `useState` retained for
@@ -835,6 +828,26 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
             bookingId
           )
   );
+
+  const allInvoices = buildManageInvoicesList(bookingInvoicesPersisted, {
+    bookingNo: booking.bookingNo,
+    totalAmount: bookingMasterTotal,
+    priceBreakdown: bookingMasterBreakdown,
+    paymentStatus: booking.paymentStatus,
+    complimentaryGuests: {
+      premiereSuites: numPremiereSuites,
+      vipPassengersInPremiereSuite: vipPS,
+      vipPassengersInLoungeDeluxe: vipLD,
+      premiereChildrenAge2To11: booking.premiereChildrenAge2To11,
+      premiereChildrenUnder2: booking.premiereChildrenUnder2,
+      loungeChildrenAge2To11: booking.loungeChildrenAge2To11,
+      loungeChildrenUnder2: booking.loungeChildrenUnder2,
+      childrenAge2To11: booking.childrenAge2To11,
+      childrenUnder2: booking.childrenUnder2,
+      passengers,
+    },
+  });
+  const paidReceipts = filterPaidReceipts(allInvoices);
   // 2026-06-28 (round 6.2.73) — JSON hash of the last-emitted
   // value to prevent the emit↔sync feedback loop.
   // Pre-seed with the initial mount state so opening an untouched booking
