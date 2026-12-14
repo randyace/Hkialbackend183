@@ -192,6 +192,11 @@ export interface InvoiceActionDialogProps {
    * targeted booking update. Shared by Manage Invoices and Manage Receipts.
    */
   onSaveBillingDetails?: (details: InvoiceBillingDetails) => Promise<void>;
+  /**
+   * Controls whether Send / Generate Link / Revoke Link actions are shown.
+   * Defaults to true so standalone previews and existing tests keep working.
+   */
+  canSendInvoiceActions?: boolean;
 }
 
 type BusyAction = 'pdf' | 'excel' | 'send' | 'generate-link' | 'revoke-link';
@@ -270,7 +275,9 @@ export function InvoiceActionDialog({
   onInvoiceSent,
   onSendInvoice,
   onSaveBillingDetails,
+  canSendInvoiceActions = true,
 }: InvoiceActionDialogProps) {
+  const canEditBilling = Boolean(onSaveBillingDetails);
   const baseUrl = String(
     apiBaseUrl
       ?? (typeof window !== 'undefined' ? window.location?.origin : '')
@@ -1039,8 +1046,9 @@ export function InvoiceActionDialog({
                         type="text"
                         data-testid="input-billing-name"
                         value={billingName}
+                        readOnly={!canEditBilling}
                         onChange={(e) => setBillingName(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white read-only:bg-gray-100 read-only:text-gray-600"
                         placeholder="Name on invoice"
                       />
                     </div>
@@ -1050,8 +1058,9 @@ export function InvoiceActionDialog({
                         type="text"
                         data-testid="input-billing-company"
                         value={billingCompany}
+                        readOnly={!canEditBilling}
                         onChange={(e) => setBillingCompany(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white read-only:bg-gray-100 read-only:text-gray-600"
                         placeholder="Company / organisation"
                       />
                     </div>
@@ -1061,8 +1070,9 @@ export function InvoiceActionDialog({
                         type="email"
                         data-testid="input-billing-email"
                         value={billingEmail}
+                        readOnly={!canEditBilling}
                         onChange={(e) => setBillingEmail(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white read-only:bg-gray-100 read-only:text-gray-600"
                         placeholder="billing@example.com"
                       />
                     </div>
@@ -1072,8 +1082,9 @@ export function InvoiceActionDialog({
                         type="text"
                         data-testid="input-billing-phone"
                         value={billingPhone}
+                        readOnly={!canEditBilling}
                         onChange={(e) => setBillingPhone(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white read-only:bg-gray-100 read-only:text-gray-600"
                         placeholder="+852 0000 0000"
                       />
                     </div>
@@ -1082,62 +1093,68 @@ export function InvoiceActionDialog({
                       <textarea
                         data-testid="input-billing-address"
                         value={billingAddress}
+                        readOnly={!canEditBilling}
                         onChange={(e) => setBillingAddress(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white min-h-[72px]"
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white min-h-[72px] read-only:bg-gray-100 read-only:text-gray-600"
                         placeholder="Billing address"
                         rows={3}
                       />
                     </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs text-gray-600 mb-1.5">
-                        Additional Recipient Email
-                      </label>
-                      <input
-                        type="email"
-                        data-testid="input-additional-recipient-email"
-                        value={additionalRecipientEmail}
-                        onChange={(e) => setAdditionalRecipientEmail(e.target.value)}
-                        className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
-                        placeholder="extra@example.com"
-                      />
-                      <p className="text-xs text-gray-500 mt-1">
-                        Optional CC beyond the primary account / guest recipient.
-                      </p>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label
-                        className="flex items-start gap-3 cursor-pointer select-none"
-                        data-testid="cc-contact-email-toggle"
-                      >
-                        <Switch
-                          checked={ccContactEmail}
-                          onCheckedChange={setCcContactEmail}
-                          disabled={!contactEmail}
-                          aria-label="CC booking contact email"
-                        />
-                        <span className="text-sm text-gray-700">
-                          CC Booking Contact Email
-                          {contactEmail ? (
-                            <span className="block text-xs text-gray-500 mt-0.5 font-mono">
-                              ({contactEmail})
+                    {canSendInvoiceActions && (
+                      <>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs text-gray-600 mb-1.5">
+                            Additional Recipient Email
+                          </label>
+                          <input
+                            type="email"
+                            data-testid="input-additional-recipient-email"
+                            value={additionalRecipientEmail}
+                            onChange={(e) => setAdditionalRecipientEmail(e.target.value)}
+                            className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white"
+                            placeholder="extra@example.com"
+                          />
+                          <p className="text-xs text-gray-500 mt-1">
+                            Optional CC beyond the primary account / guest recipient.
+                          </p>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label
+                            className="flex items-start gap-3 cursor-pointer select-none"
+                            data-testid="cc-contact-email-toggle"
+                          >
+                            <Switch
+                              checked={ccContactEmail}
+                              onCheckedChange={setCcContactEmail}
+                              disabled={!contactEmail}
+                              aria-label="CC booking contact email"
+                            />
+                            <span className="text-sm text-gray-700">
+                              CC Booking Contact Email
+                              {contactEmail ? (
+                                <span className="block text-xs text-gray-500 mt-0.5 font-mono">
+                                  ({contactEmail})
+                                </span>
+                              ) : (
+                                <span className="block text-xs text-amber-700 mt-0.5">
+                                  No contact email on this booking
+                                </span>
+                              )}
                             </span>
-                          ) : (
-                            <span className="block text-xs text-amber-700 mt-0.5">
-                              No contact email on this booking
-                            </span>
-                          )}
-                        </span>
-                      </label>
-                    </div>
+                          </label>
+                        </div>
+                      </>
+                    )}
                   </div>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <label
-                      className="flex items-center gap-3 cursor-pointer select-none"
+                      className={`flex items-center gap-3 select-none ${canEditBilling ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}
                       data-testid="show-billing-info-toggle"
                     >
                       <Switch
                         checked={showBillingInfo}
                         onCheckedChange={setShowBillingInfo}
+                        disabled={!canEditBilling}
                         aria-label="Show billing info on document"
                       />
                       <span className="text-sm text-gray-700">
@@ -1145,21 +1162,23 @@ export function InvoiceActionDialog({
                         <span className="text-gray-500"> (顯示發票抬頭)</span>
                       </span>
                     </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={billingSaving || !onSaveBillingDetails}
-                      onClick={() => void handleSaveBillingDetails()}
-                      data-testid="save-billing-details"
-                    >
-                      {billingSaving ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Save className="w-4 h-4 mr-2" />
-                      )}
-                      Save Billing Details
-                    </Button>
+                    {canEditBilling && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={billingSaving}
+                        onClick={() => void handleSaveBillingDetails()}
+                        data-testid="save-billing-details"
+                      >
+                        {billingSaving ? (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4 mr-2" />
+                        )}
+                        Save Billing Details
+                      </Button>
+                    )}
                   </div>
                 </div>
               ) : null}
@@ -1181,8 +1200,9 @@ export function InvoiceActionDialog({
                 <textarea
                   data-testid="input-invoice-remarks"
                   value={invoiceRemarks}
+                  readOnly={!canEditBilling}
                   onChange={(e) => setInvoiceRemarks(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white min-h-[80px]"
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm bg-white min-h-[80px] read-only:bg-gray-100 read-only:text-gray-600"
                   placeholder="Customer-facing remarks for the invoice"
                   rows={3}
                 />
@@ -1302,108 +1322,110 @@ export function InvoiceActionDialog({
                               Excel
                             </Button>
                           </div>
-                          <div
-                            className="flex flex-wrap items-center gap-1.5"
-                            data-testid={`invoice-action-pay-group-${rowKey}`}
-                          >
-                            {showLinkActions ? (
-                              <>
-                                {activeLink && !entry.isVirtual ? (
+                          {canSendInvoiceActions && (
+                            <div
+                              className="flex flex-wrap items-center gap-1.5"
+                              data-testid={`invoice-action-pay-group-${rowKey}`}
+                            >
+                              {showLinkActions ? (
+                                <>
+                                  {activeLink && !entry.isVirtual ? (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={rowBusy}
+                                      onClick={() => openRevokePaymentLinkDialog(entry)}
+                                      data-testid={`invoice-action-revoke-link-${rowKey}`}
+                                      title={entry.invoiceType === 'pos_fnb'
+                                        ? 'Expire Adyen link and void this F&B invoice'
+                                        : 'Expire Adyen link (invoice stays unpaid)'}
+                                      className="border-red-200 text-red-700 hover:bg-red-50"
+                                    >
+                                      {revokeLinkBusy ? (
+                                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                      ) : (
+                                        <XOctagon className="w-4 h-4 mr-1.5" />
+                                      )}
+                                      Revoke Link
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={generateDisabled}
+                                      onClick={() => void generatePaymentLink(entry)}
+                                      data-testid={`invoice-action-generate-link-${rowKey}`}
+                                      title={generateBlocked ?? (isDraftRow(entry)
+                                        ? 'Create invoice and generate payment link (no email)'
+                                        : 'Generate Adyen payment link for this invoice')}
+                                      className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                                    >
+                                      {generateLinkBusy ? (
+                                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                      ) : (
+                                        <Link2 className="w-4 h-4 mr-1.5" />
+                                      )}
+                                      Generate Link
+                                    </Button>
+                                  )}
                                   <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    disabled={rowBusy}
-                                    onClick={() => openRevokePaymentLinkDialog(entry)}
-                                    data-testid={`invoice-action-revoke-link-${rowKey}`}
-                                    title={entry.invoiceType === 'pos_fnb'
-                                      ? 'Expire Adyen link and void this F&B invoice'
-                                      : 'Expire Adyen link (invoice stays unpaid)'}
-                                    className="border-red-200 text-red-700 hover:bg-red-50"
-                                  >
-                                    {revokeLinkBusy ? (
-                                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                                    ) : (
-                                      <XOctagon className="w-4 h-4 mr-1.5" />
-                                    )}
-                                    Revoke Link
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={generateDisabled}
-                                    onClick={() => void generatePaymentLink(entry)}
-                                    data-testid={`invoice-action-generate-link-${rowKey}`}
-                                    title={generateBlocked ?? (isDraftRow(entry)
-                                      ? 'Create invoice and generate payment link (no email)'
-                                      : 'Generate Adyen payment link for this invoice')}
+                                    disabled={rowBusy || !canCopyPaymentLink}
+                                    onClick={() => void copyPaymentLink(entry)}
+                                    data-testid={`invoice-action-copy-link-${rowKey}`}
+                                    title={canCopyPaymentLink
+                                      ? 'Copy existing payment link'
+                                      : 'Generate a payment link first'}
                                     className="border-amber-200 text-amber-900 hover:bg-amber-50"
                                   >
-                                    {generateLinkBusy ? (
-                                      <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                                    ) : (
-                                      <Link2 className="w-4 h-4 mr-1.5" />
-                                    )}
-                                    Generate Link
+                                    <Copy className="w-4 h-4 mr-1.5" />
+                                    Copy Link
                                   </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={rowBusy || !canCopyPaymentLink}
+                                    onClick={() => {
+                                      setQrPaymentUrl(copyUrl);
+                                      setIsQrModalOpen(true);
+                                    }}
+                                    data-testid={`invoice-action-show-qr-${rowKey}`}
+                                    title={canCopyPaymentLink
+                                      ? 'Show QR code for face-to-face payment'
+                                      : 'Generate a payment link first'}
+                                    className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                                  >
+                                    <QrCode className="w-4 h-4 mr-1.5" />
+                                    Show QR Code
+                                  </Button>
+                                </>
+                              ) : null}
+                              <Button
+                                type="button"
+                                variant={issuing ? 'default' : 'outline'}
+                                size="sm"
+                                disabled={sendDisabled}
+                                onClick={() => void sendToCustomer(entry)}
+                                data-testid={`invoice-action-send-${rowKey}`}
+                                title={sendTitle(entry)}
+                                className={issuing
+                                  ? 'bg-green-600 hover:bg-green-700 text-white'
+                                  : 'border-blue-200 text-blue-800 hover:bg-blue-50'}
+                              >
+                                {sendBusy ? (
+                                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                ) : (
+                                  <Mail className="w-4 h-4 mr-1.5" />
                                 )}
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={rowBusy || !canCopyPaymentLink}
-                                  onClick={() => void copyPaymentLink(entry)}
-                                  data-testid={`invoice-action-copy-link-${rowKey}`}
-                                  title={canCopyPaymentLink
-                                    ? 'Copy existing payment link'
-                                    : 'Generate a payment link first'}
-                                  className="border-amber-200 text-amber-900 hover:bg-amber-50"
-                                >
-                                  <Copy className="w-4 h-4 mr-1.5" />
-                                  Copy Link
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={rowBusy || !canCopyPaymentLink}
-                                  onClick={() => {
-                                    setQrPaymentUrl(copyUrl);
-                                    setIsQrModalOpen(true);
-                                  }}
-                                  data-testid={`invoice-action-show-qr-${rowKey}`}
-                                  title={canCopyPaymentLink
-                                    ? 'Show QR code for face-to-face payment'
-                                    : 'Generate a payment link first'}
-                                  className="border-amber-200 text-amber-900 hover:bg-amber-50"
-                                >
-                                  <QrCode className="w-4 h-4 mr-1.5" />
-                                  Show QR Code
-                                </Button>
-                              </>
-                            ) : null}
-                            <Button
-                              type="button"
-                              variant={issuing ? 'default' : 'outline'}
-                              size="sm"
-                              disabled={sendDisabled}
-                              onClick={() => void sendToCustomer(entry)}
-                              data-testid={`invoice-action-send-${rowKey}`}
-                              title={sendTitle(entry)}
-                              className={issuing
-                                ? 'bg-green-600 hover:bg-green-700 text-white'
-                                : 'border-blue-200 text-blue-800 hover:bg-blue-50'}
-                            >
-                              {sendBusy ? (
-                                <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                              ) : (
-                                <Mail className="w-4 h-4 mr-1.5" />
-                              )}
-                              {issuing ? 'Send Invoice & Payment Link' : 'Send'}
-                            </Button>
-                          </div>
+                                {issuing ? 'Send Invoice & Payment Link' : 'Send'}
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </li>
@@ -1512,26 +1534,28 @@ export function InvoiceActionDialog({
                 )}
                 Download Excel
               </Button>
-              <Button
-                type="button"
-                variant={canIssue(selectedInvoice) ? 'default' : 'outline'}
-                disabled={previewBusy || selectedInvoice.status === 'Voided' || (Boolean(selectedInvoice.isVirtual) && !canIssue(selectedInvoice))}
-                onClick={() => void sendToCustomer(selectedInvoice)}
-                data-testid={`invoice-action-preview-send-${invoiceRowKey(selectedInvoice)}`}
-                title={sendTitle(selectedInvoice)}
-                className={canIssue(selectedInvoice)
-                  ? 'bg-green-600 hover:bg-green-700 text-white'
-                  : 'border-blue-200 text-blue-800 hover:bg-blue-50'}
-              >
-                {busyKey === busyId(selectedInvoice, 'send') ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Mail className="w-4 h-4 mr-2" />
-                )}
-                {canIssue(selectedInvoice)
-                  ? 'Send Invoice & Payment Link'
-                  : (isReceiptMode ? 'Send Receipt' : 'Send Invoice')}
-              </Button>
+              {canSendInvoiceActions && (
+                <Button
+                  type="button"
+                  variant={canIssue(selectedInvoice) ? 'default' : 'outline'}
+                  disabled={previewBusy || selectedInvoice.status === 'Voided' || (Boolean(selectedInvoice.isVirtual) && !canIssue(selectedInvoice))}
+                  onClick={() => void sendToCustomer(selectedInvoice)}
+                  data-testid={`invoice-action-preview-send-${invoiceRowKey(selectedInvoice)}`}
+                  title={sendTitle(selectedInvoice)}
+                  className={canIssue(selectedInvoice)
+                    ? 'bg-green-600 hover:bg-green-700 text-white'
+                    : 'border-blue-200 text-blue-800 hover:bg-blue-50'}
+                >
+                  {busyKey === busyId(selectedInvoice, 'send') ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Mail className="w-4 h-4 mr-2" />
+                  )}
+                  {canIssue(selectedInvoice)
+                    ? 'Send Invoice & Payment Link'
+                    : (isReceiptMode ? 'Send Receipt' : 'Send Invoice')}
+                </Button>
+              )}
             </div>
           </>
         )}

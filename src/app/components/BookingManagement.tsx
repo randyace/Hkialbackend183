@@ -399,6 +399,8 @@ export interface BookingManagementProps {
   onDeleteBooking?: (bookingId: number, bookingNo: string) => void;
   onExportReport?: () => void;
   isExporting?: boolean;
+  /** When false, renders Guest Name as plain text instead of linking to `/customers/...`. */
+  canViewCustomerProfile?: boolean;
   onSearchTermChange?: (value: string) => void;
   onStatusFilterChange?: (value: string) => void;
   onPaymentStatusFilterChange?: (value: string) => void;
@@ -453,6 +455,7 @@ export function BookingManagement({
   onDeleteBooking,
   onExportReport,
   isExporting = false,
+  canViewCustomerProfile = true,
   onSearchTermChange,
   onStatusFilterChange,
   onPaymentStatusFilterChange,
@@ -787,17 +790,20 @@ export function BookingManagement({
         </div>
         <div className="flex items-center gap-2">
           {loading && <span className="text-xs text-gray-500">Refreshing…</span>}
-          <Button
-            onClick={onExportReport}
-            disabled={isExporting || !onExportReport}
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4 mr-2" />
-            )}
-            {isExporting ? 'Exporting...' : 'Export Report'}
-          </Button>
+          {(onExportReport || bookingsProp === undefined) && (
+            <Button
+              onClick={onExportReport}
+              disabled={isExporting || !onExportReport}
+              data-testid="booking-management-export-report"
+            >
+              {isExporting ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4 mr-2" />
+              )}
+              {isExporting ? 'Exporting...' : 'Export Report'}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1076,14 +1082,23 @@ export function BookingManagement({
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm">
                     <div className="inline-flex items-center gap-1.5">
-                      <Link
-                        to={`/customers/${encodeURIComponent(booking.accountNo)}`}
-                        data-testid={`guest-name-link-${booking.id}`}
-                        className="text-blue-600 hover:text-blue-800 hover:underline"
-                        title="View Customer"
-                      >
-                        {booking.guestName}
-                      </Link>
+                      {canViewCustomerProfile ? (
+                        <Link
+                          to={`/customers/${encodeURIComponent(booking.accountNo)}`}
+                          data-testid={`guest-name-link-${booking.id}`}
+                          className="text-blue-600 hover:text-blue-800 hover:underline"
+                          title="View Customer"
+                        >
+                          {booking.guestName}
+                        </Link>
+                      ) : (
+                        <span
+                          data-testid={`guest-name-text-${booking.id}`}
+                          className="text-gray-900 font-medium"
+                        >
+                          {booking.guestName}
+                        </span>
+                      )}
                       <BirthdayCakeBadge
                         status={booking.birthdayBadgeStatus}
                         hasUpcomingBirthday={booking.hasUpcomingBirthday}

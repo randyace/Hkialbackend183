@@ -2350,10 +2350,12 @@ export function MemberDetail({
                 </h3>
                 <p className="text-sm text-gray-600 mt-1">Full movement details linked to booking records</p>
               </div>
-              <Button onClick={() => { onOpenMovementDialog?.(); setMockIsAddMovementOpen(true); }}>
-                <Plus className="w-4 h-4 mr-2" />
-                Add Movement
-              </Button>
+              {(onOpenMovementDialog || !member) && (
+                <Button onClick={() => { onOpenMovementDialog?.(); setMockIsAddMovementOpen(true); }}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Movement
+                </Button>
+              )}
             </div>
             <div className="overflow-x-auto rounded-lg border border-gray-200">
               <table className="text-xs border-collapse" style={{ minWidth: '3200px' }}>
@@ -2454,41 +2456,42 @@ export function MemberDetail({
                             const canDelete = canMutate && !!onDeleteMovement;
                             return (
                               <div className="inline-flex items-center justify-center gap-0.5">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => onEditMovement?.(m)}
-                                  disabled={!canEdit}
-                                  title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Edit this entry'}
-                                  className="h-7 w-7 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                  data-testid={`member-movement-edit-${m.id}`}
-                                >
-                                  <Edit2 className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={async () => {
-                                    if (!onDeleteMovement) {
-                                      toast.error('Delete is not wired — please configure the parent wrapper.');
-                                      return;
-                                    }
-                                    if (!window.confirm('Delete this movement entry? This cannot be undone.')) return;
-                                    try {
-                                      await onDeleteMovement(m);
-                                      toast.success('Movement record deleted.');
-                                    } catch (err) {
-                                      const message = err instanceof Error ? err.message : 'Failed to delete movement record.';
-                                      toast.error(message);
-                                    }
-                                  }}
-                                  disabled={!canDelete}
-                                  title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Delete this entry'}
-                                  className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                                  data-testid={`member-movement-delete-${m.id}`}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                {onEditMovement && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => onEditMovement(m)}
+                                    disabled={!canEdit}
+                                    title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Edit this entry'}
+                                    className="h-7 w-7 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                                    data-testid={`member-movement-edit-${m.id}`}
+                                  >
+                                    <Edit2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                                {onDeleteMovement && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={async () => {
+                                      if (!window.confirm('Delete this movement entry? This cannot be undone.')) return;
+                                      try {
+                                        await onDeleteMovement(m);
+                                        toast.success('Movement record deleted.');
+                                      } catch (err) {
+                                        const message = err instanceof Error ? err.message : 'Failed to delete movement record.';
+                                        toast.error(message);
+                                      }
+                                    }}
+                                    disabled={!canDelete}
+                                    title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Delete this entry'}
+                                    className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                                    data-testid={`member-movement-delete-${m.id}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                                {!onEditMovement && !onDeleteMovement && dash}
                               </div>
                             );
                           })()}

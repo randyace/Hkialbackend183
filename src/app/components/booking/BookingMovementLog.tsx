@@ -118,6 +118,9 @@ export function BookingMovementLog({
   const dash = <span className="text-gray-300">—</span>;
   const cell = 'px-3 py-2.5 whitespace-nowrap align-middle';
 
+  const showActionColumn = Boolean(onEditMovement || onDeleteMovement);
+  const totalColSpan = showActionColumn ? 29 : 28;
+
   const handleDelete = async (id: number) => {
     if (!onDeleteMovement) {
       toast.error('Delete is not wired — please configure the parent wrapper.');
@@ -137,7 +140,7 @@ export function BookingMovementLog({
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent
-        className="flex flex-col w-[90vw] max-w-7xl h-[85vh] max-h-[90vh] gap-3 overflow-hidden p-6"
+        className="flex flex-col w-[80vw] max-w-[80vw] sm:max-w-[80vw] h-[85vh] max-h-[90vh] gap-3 overflow-hidden p-6"
         data-testid="booking-movement-log-dialog"
       >
         <DialogHeader className="shrink-0 pr-8">
@@ -156,13 +159,16 @@ export function BookingMovementLog({
             <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-sm bg-blue-100 border border-blue-200"></span> Booking ref columns</span>
             <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-sm bg-teal-100 border border-teal-200"></span> Time columns</span>
           </div>
-          <Button
-            size="sm"
-            onClick={() => onOpenAddMovement?.()}
-            disabled={!onOpenAddMovement || isAddingMovement}
-          >
-            <Plus className="w-4 h-4 mr-1.5" />Add Movement
-          </Button>
+          {onOpenAddMovement && (
+            <Button
+              size="sm"
+              onClick={() => onOpenAddMovement()}
+              disabled={isAddingMovement}
+              data-testid="movement-log-add-button"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />Add Movement
+            </Button>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-lg border border-gray-200">
@@ -197,14 +203,18 @@ export function BookingMovementLog({
                 <th className="px-3 py-2.5 text-left whitespace-nowrap min-w-[110px] bg-[#163a5e]">Left HKIAL</th>
                 <th className="px-3 py-2.5 text-left whitespace-nowrap min-w-[110px] bg-[#163a5e]">Process Time</th>
                 <th className="px-3 py-2.5 text-left whitespace-nowrap min-w-[140px]">Admin Remarks</th>
-                <th className="px-3 py-2.5 text-center whitespace-nowrap sticky right-0 z-20 bg-[#0f2942] border-l border-white/20 min-w-[88px]">Action</th>
+                {showActionColumn && (
+                  <th className="px-3 py-2.5 text-center whitespace-nowrap sticky right-0 z-20 bg-[#0f2942] border-l border-white/20 min-w-[88px]">Action</th>
+                )}
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-100">
               {bookingMovements.length === 0 ? (
                 <tr>
-                  <td colSpan={29} className="px-6 py-10 text-center text-gray-400 text-sm">
-                    No movement records yet. Click &quot;Add Movement&quot; to create the first entry.
+                  <td colSpan={totalColSpan} className="px-6 py-10 text-center text-gray-400 text-sm">
+                    {onOpenAddMovement
+                      ? 'No movement records yet. Click "Add Movement" to create the first entry.'
+                      : 'No movement records yet.'}
                   </td>
                 </tr>
               ) : bookingMovements.map((m, idx) => {
@@ -255,32 +265,38 @@ export function BookingMovementLog({
                     <td className={`${cell} max-w-[140px]`}>
                       <span className="block truncate text-orange-700" title={m.remarksAdminIssue}>{m.remarksAdminIssue || dash}</span>
                     </td>
-                    <td className={`${cell} text-center sticky right-0 z-10 ${rowBg} border-l border-gray-200`}>
-                      <div className="inline-flex items-center justify-center gap-0.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                          onClick={() => onEditMovement?.(m)}
-                          disabled={!canEdit}
-                          title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Edit this entry'}
-                          data-testid={`movement-edit-${m.id}`}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
-                          onClick={() => handleDelete(m.id)}
-                          disabled={!canDelete || isDeletingMovement}
-                          title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Delete this entry'}
-                          data-testid={`movement-delete-${m.id}`}
-                        >
-                          {isDeletingMovement ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
-                        </Button>
-                      </div>
-                    </td>
+                    {showActionColumn && (
+                      <td className={`${cell} text-center sticky right-0 z-10 ${rowBg} border-l border-gray-200`}>
+                        <div className="inline-flex items-center justify-center gap-0.5">
+                          {onEditMovement && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                              onClick={() => onEditMovement(m)}
+                              disabled={!canEdit}
+                              title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Edit this entry'}
+                              data-testid={`movement-edit-${m.id}`}
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          {onDeleteMovement && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
+                              onClick={() => handleDelete(m.id)}
+                              disabled={!canDelete || isDeletingMovement}
+                              title={m.source === 'qr_scan' ? 'QR-scan entries are read-only (audit trail)' : 'Delete this entry'}
+                              data-testid={`movement-delete-${m.id}`}
+                            >
+                              {isDeletingMovement ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

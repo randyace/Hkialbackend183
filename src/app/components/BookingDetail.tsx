@@ -638,6 +638,15 @@ export interface BookingDetailFullProps extends BookingDetailProps {
   onUnlockSchedule?: () => void;
   originalVisitDate?: string;
   originalVisitTime?: string;
+  /**
+   * RBAC capability flags passed by the parent container.
+   * Defaults remain `true` so standalone Figma previews and existing tests keep rendering.
+   */
+  readOnly?: boolean;
+  canManageInvoices?: boolean;
+  canSendInvoiceActions?: boolean;
+  canViewMovementLog?: boolean;
+  canViewCustomerProfile?: boolean;
 }
 
 /**
@@ -656,10 +665,12 @@ export function resolveCancelBookingAction(
 
 export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSendConfirmationEmail, isSendingConfirmationEmail = false, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
  showTransit = true, // 2026-08-19 — round 6.2.169 task 8 (Cirium flight poll). figma-ui consumes the 4 flight-change props from the wrapper.
- pendingChanges = [], onRefreshFlight, onResolvePendingChange, refreshing = false, flightLastCheckedLabel = null, fieldErrors, scheduleLocked = false, onUnlockSchedule, originalVisitDate, originalVisitTime }: BookingDetailFullProps) {
+ pendingChanges = [], onRefreshFlight, onResolvePendingChange, refreshing = false, flightLastCheckedLabel = null, fieldErrors, scheduleLocked = false, onUnlockSchedule, originalVisitDate, originalVisitTime, readOnly = false, canManageInvoices = true, canSendInvoiceActions = true, canViewMovementLog = true, canViewCustomerProfile = true }: BookingDetailFullProps) {
   const auth = useAuthContextOptional();
   const user = auth?.user ?? null;
-  const canMergeProfiles = hasPermission(user, PERMISSIONS.MERGE_PROFILES);
+  const canMergeProfiles = hasPermission(user, [PERMISSIONS.MERGE_PROFILES, PERMISSIONS.UPDATE_BOOKING]);
+  const effectiveOnFormChange = readOnly ? undefined : onFormChange;
+  const effectiveOnSaveAllChanges = readOnly ? undefined : onSaveAllChanges;
   const [modalMode, setModalMode] = useState<InvoiceActionModalMode | null>(null);
 
   // ── Movement Log ─────────────────────────────────────────────────────────
@@ -1055,7 +1066,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   // Chip-remove from the retired lower EditSectionAddons lives on each
   // Service Items row so staff can still drop a service without a second card.
   const renderAddonRemove = (label: string, onRemove: () => void) => (
-    onFormChange ? (
+    effectiveOnFormChange ? (
       <button
         type="button"
         aria-label={`Remove ${label}`}
@@ -1612,15 +1623,19 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
 
   const cancelAction = resolveCancelBookingAction(booking.status);
 
+  const isStandaloneMockMode = bookingProp === undefined;
+
   const actionItems: BookingActionItem[] = [
-    {
-      key: 'manage-invoices',
-      label: `Manage Invoices (${allInvoices.length})`,
+    ...(canManageInvoices
+      ? [{
+          key: 'manage-invoices',
+          label: `Manage Invoices (${allInvoices.length})`,
           icon: <FileText className="w-4 h-4 mr-2" />,
-      onClick: () => setModalMode('invoice'),
-      testId: 'actions-manage-invoices',
-    },
-    ...(paidReceipts.length > 0
+          onClick: () => setModalMode('invoice'),
+          testId: 'actions-manage-invoices',
+        }]
+      : []),
+    ...(canManageInvoices && paidReceipts.length > 0
       ? [{
           key: 'manage-receipts',
           label: `Manage Receipts (${paidReceipts.length})`,
@@ -1643,16 +1658,19 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           testId: 'actions-send-confirmation-email',
         }]
       : []),
-    {
-      key: 'movement-log',
-      label: 'Movement Log',
-      icon: <History className="w-4 h-4 mr-2" />,
-      onClick: () => setIsMovementLogOpen(true),
-      testId: 'actions-movement-log',
-    },
+    ...(canViewMovementLog
+      ? [{
+          key: 'movement-log',
+          label: 'Movement Log',
+          icon: <History className="w-4 h-4 mr-2" />,
+          onClick: () => setIsMovementLogOpen(true),
+          testId: 'actions-movement-log',
+        }]
+      : []),
     ...(booking.status === 'Cancelled' &&
     (booking.paymentStatus === 'Paid' || booking.paymentStatus === 'Payment Link Sent') &&
-    booking.paymentStatus !== 'Refunded'
+    booking.paymentStatus !== 'Refunded' &&
+    (Boolean(onProcessRefund) || isStandaloneMockMode)
       ? [{
           key: 'process-refund',
           label: 'Process Refund',
@@ -1666,7 +1684,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           },
         }]
       : []),
-    ...(isConfirmedAndPaid
+    ...(isConfirmedAndPaid && (Boolean(onProcessRefund) || isStandaloneMockMode)
       ? [{
           key: 'refund',
           label: 'Refund',
@@ -1680,7 +1698,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           },
         }]
       : []),
-    ...(cancelAction
+    ...(cancelAction && (Boolean(onUpdateStatus) || isStandaloneMockMode)
       ? [{
           key: 'cancel',
           label: cancelAction.label,
@@ -1695,7 +1713,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           },
         }]
       : []),
-    ...(booking.status === 'Cancelled'
+    ...(booking.status === 'Cancelled' && (Boolean(onReactivateCancelled) || isStandaloneMockMode)
       ? [{
           key: 'reactivate-cancelled',
           label: isReactivatingCancelled ? 'Re-activating…' : 'Re-activate Booking',
@@ -2696,15 +2714,17 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           <p className="text-gray-600">View and manage booking information</p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setModalMode('invoice')}
-            data-testid="header-manage-invoices"
-          >
-            <FileText className="w-4 h-4 mr-2" />
-            Manage Invoices ({allInvoices.length})
-          </Button>
-          {paidReceipts.length > 0 && (
+          {canManageInvoices && (
+            <Button
+              variant="outline"
+              onClick={() => setModalMode('invoice')}
+              data-testid="header-manage-invoices"
+            >
+              <FileText className="w-4 h-4 mr-2" />
+              Manage Invoices ({allInvoices.length})
+            </Button>
+          )}
+          {canManageInvoices && paidReceipts.length > 0 && (
             <Button
               variant="outline"
               onClick={() => setModalMode('receipt')}
@@ -2714,7 +2734,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               Manage Receipts ({paidReceipts.length})
             </Button>
           )}
-          {formData && onSaveAllChanges && (
+          {formData && effectiveOnSaveAllChanges && (
             <Button
               type="button"
               onClick={() => {
@@ -2725,7 +2745,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                   toast.error('Please complete the date of birth (both year and month).');
                   return;
                 }
-                void onSaveAllChanges(formData);
+                void effectiveOnSaveAllChanges(formData);
               }}
               disabled={isSavingAllChanges || hasGuestErrorsFinal || isEditDirty === false}
               data-testid="booking-detail-master-save"
@@ -2752,24 +2772,26 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
       </div>
 
       {/* 3. Actions */}
-      <Card className="p-6">
-        <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-4">Actions</h3>
-        <div className="flex flex-wrap gap-2">
-          {actionItems.map((action) => (
-            <Button
-              key={action.key}
-              variant="outline"
-              disabled={action.disabled}
-              className={action.className}
-              onClick={action.onClick}
-              data-testid={action.testId}
-            >
-              {action.icon}
-              {action.label}
-            </Button>
-          ))}
-        </div>
-      </Card>
+      {actionItems.length > 0 && (
+        <Card className="p-6">
+          <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-4">Actions</h3>
+          <div className="flex flex-wrap gap-2">
+            {actionItems.map((action) => (
+              <Button
+                key={action.key}
+                variant="outline"
+                disabled={action.disabled}
+                className={action.className}
+                onClick={action.onClick}
+                data-testid={action.testId}
+              >
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* 4. Rejection Reason (if applicable) */}
       {booking.rejectionReason && (
@@ -2923,60 +2945,66 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
       <Card className="p-6">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm uppercase tracking-wide text-gray-500">Guest Information</h3>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              // Real Account profile from wrapper only — never invent
-              // Gold / expiry / contact mocks when customerProfile is absent.
-              if (customerProfile) {
-                setSelectedCustomer(customerProfile);
+          {canViewCustomerProfile && (
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="view-customer-profile-btn"
+              onClick={() => {
+                // Real Account profile from wrapper only — never invent
+                // Gold / expiry / contact mocks when customerProfile is absent.
+                if (customerProfile) {
+                  setSelectedCustomer(customerProfile);
+                  setIsCustomerProfileOpen(true);
+                  return;
+                }
+                setSelectedCustomer({
+                  id: 0,
+                  accountNo: booking.accountNo || '—',
+                  name: booking.guestName || '—',
+                  type: booking.accountType || 'Individual',
+                  email: '',
+                  phone: '',
+                  status: 'Active',
+                  totalBookings: 0,
+                  createdDate: '',
+                });
                 setIsCustomerProfileOpen(true);
-                return;
-              }
-              setSelectedCustomer({
-                id: 0,
-                accountNo: booking.accountNo || '—',
-                name: booking.guestName || '—',
-                type: booking.accountType || 'Individual',
-                email: '',
-                phone: '',
-                status: 'Active',
-                totalBookings: 0,
-                createdDate: '',
-              });
-              setIsCustomerProfileOpen(true);
-              toast.info('No linked customer profile — showing booking guest details only.');
-            }}
-            className="flex items-center gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            View Customer Profile
-          </Button>
+                toast.info('No linked customer profile — showing booking guest details only.');
+              }}
+              className="flex items-center gap-1.5 text-blue-600 border-blue-200 hover:bg-blue-50"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              View Customer Profile
+            </Button>
+          )}
         </div>
         <div className="grid grid-cols-3 gap-6">
           <div>
             <label className="text-sm text-gray-600">Guest Name</label>
             <div className="flex items-center gap-2 flex-wrap mt-0.5">
               <p className="text-lg">{booking.guestName}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
-                disabled={isRunningIdentityCheck || !identityGuestId || !onRunIdentityCheck}
-                onClick={() => {
-                  // Pass guest_profiles UUID only — never booking.accountNo (ACC-…).
-                  if (!identityGuestId) {
-                    return;
-                  }
-                  void onRunIdentityCheck?.(identityGuestId);
-                }}
-                title={!identityGuestId ? 'Guest ID missing' : (isRunningIdentityCheck ? 'Scanning…' : 'Run Identity Check')}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRunningIdentityCheck ? 'animate-spin' : ''}`} />
-                {isRunningIdentityCheck ? 'Scanning…' : 'Run Identity Check'}
-              </Button>
+              {(Boolean(onRunIdentityCheck) || isStandaloneMockMode) && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="run-identity-check-btn"
+                  className="gap-1.5 border-amber-300 text-amber-800 hover:bg-amber-50"
+                  disabled={isRunningIdentityCheck || !identityGuestId || !onRunIdentityCheck}
+                  onClick={() => {
+                    // Pass guest_profiles UUID only — never booking.accountNo (ACC-…).
+                    if (!identityGuestId) {
+                      return;
+                    }
+                    void onRunIdentityCheck?.(identityGuestId);
+                  }}
+                  title={!identityGuestId ? 'Guest ID missing' : (isRunningIdentityCheck ? 'Scanning…' : 'Run Identity Check')}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRunningIdentityCheck ? 'animate-spin' : ''}`} />
+                  {isRunningIdentityCheck ? 'Scanning…' : 'Run Identity Check'}
+                </Button>
+              )}
             </div>
           </div>
           <div>
@@ -3066,39 +3094,46 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               <p>Cirium returned no schedule for this flight on this date.</p>
             )}
           </div>
-          <div className="mt-3 flex gap-2">
-            {change.change_type !== 'flight_not_found' && (
+          {onResolvePendingChange && (
+            <div className="mt-3 flex gap-2">
+              {change.change_type !== 'flight_not_found' && (
+                <button
+                  type="button"
+                  data-testid={`booking-detail-pending-change-${change.id}-apply`}
+                  onClick={() => onResolvePendingChange(change.id, 'apply')}
+                  className="px-3 py-1 bg-slate-900 text-white rounded text-sm"
+                >
+                  Apply new values
+                </button>
+              )}
               <button
                 type="button"
-                data-testid={`booking-detail-pending-change-${change.id}-apply`}
-                onClick={() => onResolvePendingChange?.(change.id, 'apply')}
-                className="px-3 py-1 bg-slate-900 text-white rounded text-sm"
+                data-testid={`booking-detail-pending-change-${change.id}-dismiss`}
+                onClick={() => onResolvePendingChange(change.id, 'dismiss')}
+                className="px-3 py-1 bg-slate-100 text-slate-700 rounded text-sm"
               >
-                Apply new values
+                Dismiss
               </button>
-            )}
-            <button
-              type="button"
-              data-testid={`booking-detail-pending-change-${change.id}-dismiss`}
-              onClick={() => onResolvePendingChange?.(change.id, 'dismiss')}
-              className="px-3 py-1 bg-slate-100 text-slate-700 rounded text-sm"
-            >
-              Dismiss
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       ))}
-      {formData && onFormChange ? (
+      <fieldset
+        disabled={readOnly}
+        data-testid={readOnly ? 'booking-detail-readonly-sections' : undefined}
+        className={`space-y-6 border-0 p-0 m-0 min-w-0 ${readOnly ? 'pointer-events-none select-text [&_input]:bg-gray-50 [&_select]:bg-gray-50 [&_textarea]:bg-gray-50' : ''}`}
+      >
+      {formData && (onFormChange || readOnly) ? (
         <div data-testid="booking-detail-flight-editor">
             <EditSectionFlight
               formData={formData}
-              onFormChange={onFormChange}
+              onFormChange={effectiveOnFormChange ?? (() => {})}
               showTransit={showTransit}
-              headerActions={refreshFlightButton}
+              headerActions={readOnly ? null : refreshFlightButton}
               lastCheckedLabel={flightLastCheckedLabel}
               fieldErrors={fieldErrors}
-              scheduleLocked={scheduleLocked}
-              onUnlockSchedule={onUnlockSchedule}
+              scheduleLocked={readOnly ? true : scheduleLocked}
+              onUnlockSchedule={readOnly ? undefined : onUnlockSchedule}
               originalVisitDate={originalVisitDate}
               originalVisitTime={originalVisitTime}
             />
@@ -3110,7 +3145,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               <h3 className="text-sm uppercase tracking-wide text-gray-500">Flight Information</h3>
               {lastCheckedSpan}
               </div>
-            {refreshFlightButton}
+            {readOnly ? null : refreshFlightButton}
             </div>
           <p className="text-lg">{booking.flightNo || '—'} · {booking.flightTime || '—'}</p>
       </Card>
@@ -3338,10 +3373,10 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           so we have to keep both". The master Save button at the
           bottom of the page aggregates everything via lifted
           `formData`. */}
-      {formData && onFormChange && (
+      {formData && effectiveOnFormChange && (
         <EditSectionPhysicalResource
           formData={formData}
-          onFormChange={onFormChange}
+          onFormChange={effectiveOnFormChange}
           suiteOptions={suiteOptions}
         />
       )}
@@ -3971,7 +4006,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
             <p className="text-xs text-gray-500 mt-1">Line prices for this booking. Staff may edit unit price and apply a per-line discount (% / −HK$) or surcharge (+HK$ for extra stops / child seats). Contract, account, promo, and membership discounts apply after those prices and are listed below the lines.</p>
             </div>
           </div>
-        {onFormChange && (
+        {effectiveOnFormChange && (
           <div className="mb-4">
             <label htmlFor="service-items-price-override-reason" className="text-xs text-gray-600">
               Override reason (optional)
@@ -3982,7 +4017,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               className="w-full mt-1 px-3 py-2 border rounded text-sm resize-none"
               rows={2}
               value={resolvedPriceOverrideReason}
-              onChange={(e) => onFormChange({ priceOverrideReason: e.target.value })}
+              onChange={(e) => effectiveOnFormChange({ priceOverrideReason: e.target.value })}
               placeholder="Optional reason for this booking's unit-price overrides"
             />
             </div>
@@ -3990,8 +4025,8 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
         <SharedLineItemsTable
           productRows={productLineRows}
           itemOverrides={itemOverrides}
-          onItemOverrideChange={onFormChange ? writeItemOverride : undefined}
-          readOnly={!onFormChange}
+          onItemOverrideChange={effectiveOnFormChange ? writeItemOverride : undefined}
+          readOnly={!effectiveOnFormChange}
           billingSummary={billingSummaryProps}
           afterProductRowsSlot={(
               <tr>
@@ -5113,7 +5148,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               )}
               </>
           )}
-          addNewItemSlot={(
+          addNewItemSlot={!readOnly ? (
             <>
               {/* ADD NEW ITEM SECTION */}
               <tr className="bg-green-50">
@@ -5483,10 +5518,10 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                     </td>
                   </tr>
                 </>
-              )}
+              ) : null}
         />
 
-        {formData && onFormChange && (
+        {formData && effectiveOnFormChange && (
           <div className="mt-6 space-y-4" data-testid="booking-detail-service-items-extras">
             <div className="pt-4 border-t border-gray-200">
               <label className="flex items-center gap-3 cursor-pointer">
@@ -5524,62 +5559,65 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           Service Items footer (`SharedBillingSummary` via `SharedLineItemsTable`). */}
 
       {/* 16. Status Management */}
-      <Card className="p-6">
-        <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-4">Status Management</h3>
-        <div className="grid grid-cols-2 gap-6">
-          <div>
-            <label className="text-sm text-gray-600 mb-2 block">Booking Status</label>
-            <select
-              className="w-full px-3 py-2 border rounded"
-              value={statusValue}
-              onChange={e => setStatusValue(e.target.value as BookingStatusValue)}
-            >
-              <option value="Pending for Review">Pending for Review</option>
-              <option value="Pending for Approval">Pending for Approval</option>
-              <option value="Approved">Approved</option>
-              <option value="Confirmed">Confirmed</option>
-              <option value="Rejected">Rejected</option>
-              <option
-                value="Cancelled"
-                disabled={booking.status === 'Checked In'}
+      {!readOnly && (
+        <Card className="p-6">
+          <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-4">Status Management</h3>
+          <div className="grid grid-cols-2 gap-6">
+            <div>
+              <label className="text-sm text-gray-600 mb-2 block">Booking Status</label>
+              <select
+                className="w-full px-3 py-2 border rounded"
+                value={statusValue}
+                onChange={e => setStatusValue(e.target.value as BookingStatusValue)}
               >
-                Cancelled
-              </option>
-              <option value="Incomplete (No-show)">Incomplete (No-show)</option>
-            </select>
+                <option value="Pending for Review">Pending for Review</option>
+                <option value="Pending for Approval">Pending for Approval</option>
+                <option value="Approved">Approved</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Rejected">Rejected</option>
+                <option
+                  value="Cancelled"
+                  disabled={booking.status === 'Checked In'}
+                >
+                  Cancelled
+                </option>
+                <option value="Incomplete (No-show)">Incomplete (No-show)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm text-gray-600 mb-2 block">Payment Status</label>
+              <select
+                className="w-full px-3 py-2 border rounded"
+                value={paymentStatusValue}
+                onChange={e => setPaymentStatusValue(e.target.value as PaymentStatusValue)}
+              >
+                <option value="Not Required">Not Required</option>
+                <option value="Pending">Pending</option>
+                <option value="Invoice Sent">Invoice Sent</option>
+                <option value="Payment Link Sent">Payment Link Sent</option>
+                <option value="Paid">Paid</option>
+                <option value="Overdue">Overdue</option>
+                <option value="Refunded">Refunded</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="text-sm text-gray-600 mb-2 block">Status Update Reason / Notes</label>
+              <textarea
+                className="w-full px-3 py-2 border rounded resize-none"
+                rows={3}
+                placeholder="Enter reason for status change or additional notes..."
+                value={rejectionReasonText}
+                onChange={e => setRejectionReasonText(e.target.value)}
+              />
+            </div>
+            {/* Status Management dropdowns + reason are editable and
+                persisted via Save All Changes (wrapper handleMasterSave →
+                PUT /api/bookings/{id}). Queue pages still drive many
+                ladder transitions; Cancel Booking uses onUpdateStatus. */}
           </div>
-          <div>
-            <label className="text-sm text-gray-600 mb-2 block">Payment Status</label>
-            <select
-              className="w-full px-3 py-2 border rounded"
-              value={paymentStatusValue}
-              onChange={e => setPaymentStatusValue(e.target.value as PaymentStatusValue)}
-            >
-              <option value="Not Required">Not Required</option>
-              <option value="Pending">Pending</option>
-              <option value="Invoice Sent">Invoice Sent</option>
-              <option value="Payment Link Sent">Payment Link Sent</option>
-              <option value="Paid">Paid</option>
-              <option value="Overdue">Overdue</option>
-              <option value="Refunded">Refunded</option>
-            </select>
-          </div>
-          <div className="col-span-2">
-            <label className="text-sm text-gray-600 mb-2 block">Status Update Reason / Notes</label>
-            <textarea
-              className="w-full px-3 py-2 border rounded resize-none"
-              rows={3}
-              placeholder="Enter reason for status change or additional notes..."
-              value={rejectionReasonText}
-              onChange={e => setRejectionReasonText(e.target.value)}
-            />
-          </div>
-          {/* Status Management dropdowns + reason are editable and
-              persisted via Save All Changes (wrapper handleMasterSave →
-              PUT /api/bookings/{id}). Queue pages still drive many
-              ladder transitions; Cancel Booking uses onUpdateStatus. */}
-        </div>
-      </Card>
+        </Card>
+      )}
+      </fieldset>
 
       {/* Manage Invoices / Receipts (list + Service Summary preview) */}
       <InvoiceActionDialog
@@ -5619,6 +5657,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
         onInvoiceSent={onInvoiceSent}
         onSendInvoice={onSendInvoice}
         onSaveBillingDetails={onSaveBillingDetails}
+        canSendInvoiceActions={canSendInvoiceActions}
       />
 
       {/* ── Delete Guest Dialog ─────────────────────────────────────────── */}
@@ -5768,7 +5807,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
               the Booking Details Card render at line 1989+).
             • Added `hasGuestErrors` gating on the master Save
               button (binding rules enforced in lines 1026-1033). */}
-      {formData && onFormChange && (
+      {formData && effectiveOnFormChange && (
         <div
           className="pt-6 mt-6 border-t-2 border-blue-300 space-y-6"
           data-testid="booking-detail-edit-sections"
@@ -5776,7 +5815,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           {/* 1. Account Settings (editable) */}
           <EditSectionAccountInfo
             formData={formData}
-            onFormChange={onFormChange}
+            onFormChange={effectiveOnFormChange}
             promoCodeOptions={promoCodeOptions}
             onAddPromoByCode={onAddPromoByCode}
             membershipControls={membershipControls}
@@ -5789,7 +5828,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           {/* 7. In-Charge Staff multi-select */}
           <EditSectionStaff
             formData={formData}
-            onFormChange={onFormChange}
+            onFormChange={effectiveOnFormChange}
             staffOptions={staffOptions}
           />
         </div>
@@ -5798,7 +5837,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
       {afterCardsSlot}
 
       {/* Unsaved-changes bar — after Update History; sticky to viewport bottom */}
-      {formData && onFormChange && (
+      {formData && effectiveOnFormChange && (
         <Card
           className="mt-6 p-5 sticky bottom-4 z-40 shadow-lg border border-blue-200 bg-white"
           data-testid="booking-detail-sticky-save"
@@ -6078,16 +6117,24 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           numberOfLuggage: booking.numberOfLuggage,
         }}
         movements={movements}
-        onOpenAddMovement={() => {
-          // Close the table dialog first so SharedMovementLogModal is not
-          // trapped under the Movement Log Dialog (both use z-50).
-          setIsMovementLogOpen(false);
-          onOpenAddMovement?.();
-        }}
-        onEditMovement={(entry) => {
-          setIsMovementLogOpen(false);
-          onEditMovement?.(entry);
-        }}
+        onOpenAddMovement={
+          onOpenAddMovement
+            ? () => {
+                // Close the table dialog first so SharedMovementLogModal is not
+                // trapped under the Movement Log Dialog (both use z-50).
+                setIsMovementLogOpen(false);
+                onOpenAddMovement();
+              }
+            : undefined
+        }
+        onEditMovement={
+          onEditMovement
+            ? (entry) => {
+                setIsMovementLogOpen(false);
+                onEditMovement(entry);
+              }
+            : undefined
+        }
         onDeleteMovement={onDeleteMovement}
         isAddingMovement={isAddingMovement}
         isDeletingMovement={isDeletingMovement}
