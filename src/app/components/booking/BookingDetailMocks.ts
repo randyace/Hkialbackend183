@@ -146,6 +146,9 @@ export interface Booking {
   services: string[];
   amount: string | 'Pending Calculation' | 'Re-calculation' | 'Manual Adjustment';
   totalPrice?: number;
+  amountCollected?: number | null;
+  balanceDue?: number | null;
+  hasOpenEditChangeRequest?: boolean;
   priceBreakdown?: Array<{
     key: string;
     label: string;

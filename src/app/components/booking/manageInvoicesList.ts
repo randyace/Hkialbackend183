@@ -25,9 +25,21 @@ export function hasActiveBookingFeeInvoice(invoices: InvoiceHistoryEntry[]): boo
   );
 }
 
+export function hasUnpaidBookingFeeInvoice(invoices: InvoiceHistoryEntry[]): boolean {
+  return invoices.some(
+    (entry) =>
+      isBookingFeeInvoice(entry)
+      && !entry.isVirtual
+      && !SETTLED_INVOICE_STATUSES.has(String(entry.status ?? '')),
+  );
+}
+
 export interface MasterInvoiceSource {
   bookingNo: string;
   totalAmount: number;
+  amountCollected?: number | null;
+  balanceDue?: number | null;
+  hasOpenEditChangeRequest?: boolean;
   priceBreakdown?: InvoiceBreakdownLine[];
   paymentStatus?: string | null;
   complimentaryGuests?: ComplimentaryGuestInvoiceContext;
@@ -69,15 +81,94 @@ export function buildManageInvoicesList(
         : entry
     ))
     : rawRows;
+  const baseTotal = Number.isFinite(master.totalAmount) ? master.totalAmount : 0;
+  const paidBookingInvoices = rows.filter(
+    (entry) => isBookingFeeInvoice(entry) && !entry.isVirtual && entry.status === 'Paid',
+  );
+  const sumPaidInvoices = Math.round(
+    paidBookingInvoices.reduce((acc, inv) => acc + (Number(inv.totalAmount) || 0), 0) * 100,
+  ) / 100;
+  const explicitCollected = typeof master.amountCollected === 'number' && Number.isFinite(master.amountCollected)
+    ? Math.max(0, Math.round(master.amountCollected * 100) / 100)
+    : null;
+  const effectiveCollected = explicitCollected != null && explicitCollected > 0.009
+    ? explicitCollected
+    : sumPaidInvoices;
+  const explicitBalanceDue = typeof master.balanceDue === 'number' && Number.isFinite(master.balanceDue)
+    ? Math.max(0, Math.round(master.balanceDue * 100) / 100)
+    : null;
+  const computedRemaining = Math.max(0, Math.round((baseTotal - effectiveCollected) * 100) / 100);
+  const remainingDue = explicitBalanceDue ?? computedRemaining;
+
+  // If a non-voided persisted booking-fee invoice already exists:
+  // - Return `rows` as-is whenever an unpaid booking-fee invoice is already open,
+  //   OR no unpaid balance remains (`remainingDue <= 0.009`),
+  //   OR an edit Change Request is still awaiting approval (Rule 2: wait for approval).
+  // - Otherwise (earlier invoice(s) are `Paid` AND `remainingDue > 0.009` with no open CR,
+  //   e.g. Supervisor approved an upward edit with `Auto-Send Invoice = No`), inject a
+  //   virtual Balance Due draft row so staff can preview/issue/send the remainder invoice!
   if (hasActiveBookingFeeInvoice(rows)) {
-    return rows;
+    if (
+      hasUnpaidBookingFeeInvoice(rows)
+      || remainingDue <= 0.009
+      || Boolean(master.hasOpenEditChangeRequest)
+    ) {
+      return rows;
+    }
+
+    const baseLines = appendComplimentaryGuestInvoiceLines(
+      Array.isArray(master.priceBreakdown) ? master.priceBreakdown : [],
+      master.complimentaryGuests,
+    ).filter((line) => String(line.key ?? '') !== 'previous_payment_deduction');
+
+    const deductionLines: InvoiceBreakdownLine[] = [];
+    let accounted = 0;
+    for (const paidInv of [...paidBookingInvoices].reverse()) {
+      const amt = Math.round((Number(paidInv.totalAmount) || 0) * 100) / 100;
+      if (amt <= 0.009) continue;
+      deductionLines.push({
+        key: 'previous_payment_deduction',
+        label: paidInv.invoiceNo
+          ? `Less: Previously Paid (${paidInv.invoiceNo})`
+          : 'Less: Previously Paid',
+        qty: 1,
+        unit_price: -amt,
+        subtotal: -amt,
+      });
+      accounted = Math.round((accounted + amt) * 100) / 100;
+    }
+    const unaccounted = Math.round((effectiveCollected - accounted) * 100) / 100;
+    if (unaccounted > 0.009) {
+      deductionLines.push({
+        key: 'previous_payment_deduction',
+        label: 'Less: Previously Paid',
+        qty: 1,
+        unit_price: -unaccounted,
+        subtotal: -unaccounted,
+      });
+    }
+
+    const balanceVirtual: InvoiceHistoryEntry = {
+      id: VIRTUAL_MAIN_INVOICE_ID,
+      invoiceNo: 'Booking Fee (Balance Due)',
+      invoiceType: 'booking',
+      status: 'Pending',
+      totalAmount: remainingDue,
+      subtotal: baseTotal,
+      discountAmount: 0,
+      priceBreakdown: [...baseLines, ...deductionLines],
+      sentAt: null,
+      createdAt: null,
+      posOrderId: null,
+      isVirtual: true,
+    };
+
+    return [balanceVirtual, ...rows];
   }
 
   const bookingLooksPaid = master.paymentStatus === 'Paid'
     || master.paymentStatus === 'PaymentLinkPaid';
-  const paid = bookingLooksPaid && !hasUnpaidPersistedInvoice(rows);
-
-  const baseTotal = Number.isFinite(master.totalAmount) ? master.totalAmount : 0;
+  const paid = bookingLooksPaid && !hasUnpaidPersistedInvoice(rows) && remainingDue <= 0.009;
 
   const virtual: InvoiceHistoryEntry = {
     id: VIRTUAL_MAIN_INVOICE_ID,
@@ -121,12 +212,15 @@ const BLOCKED_PAYMENT_STATUSES = new Set([
 export interface VirtualInvoiceSendContext {
   status?: string | null;
   paymentStatus?: string | null;
+  balanceDue?: number | null;
+  hasOpenEditChangeRequest?: boolean;
   mode?: 'invoice' | 'receipt';
 }
 
 /**
- * First-issue (not resend): virtual Booking Fee row after double approval.
- * Same gate as the old BookingInvoiceDialog "Send Invoice & Payment Link".
+ * First-issue (not resend): virtual Booking Fee row after double approval
+ * (or approved balance-due remainder on a Paid booking when balanceDue > 0).
+ * Blocked while an edit Change Request is pending staff/supervisor review.
  */
 export function canIssueVirtualBookingInvoice(
   entry: Pick<InvoiceHistoryEntry, 'isVirtual' | 'invoiceType' | 'totalAmount'>,
@@ -135,9 +229,14 @@ export function canIssueVirtualBookingInvoice(
   if (context.mode === 'receipt') return false;
   if (!entry.isVirtual) return false;
   if (entry.invoiceType === 'pos_fnb') return false;
+  if (context.hasOpenEditChangeRequest) return false;
   if (!Number.isFinite(entry.totalAmount) || entry.totalAmount <= 0.009) return false;
   if (!APPROVED_STATUSES.has(String(context.status ?? ''))) return false;
-  if (BLOCKED_PAYMENT_STATUSES.has(String(context.paymentStatus ?? ''))) return false;
+  const paymentStatus = String(context.paymentStatus ?? '');
+  if (paymentStatus === 'Paid') {
+    return typeof context.balanceDue === 'number' && context.balanceDue > 0.009;
+  }
+  if (BLOCKED_PAYMENT_STATUSES.has(paymentStatus)) return false;
   return true;
 }
 
@@ -147,6 +246,9 @@ export function virtualInvoiceSendTooltip(
 ): string {
   if (canIssueVirtualBookingInvoice(entry, context)) {
     return 'Creates the booking-fee invoice, Adyen Pay Now link, and emails the customer.';
+  }
+  if (context.hasOpenEditChangeRequest) {
+    return 'Approve or reject the pending booking change request before issuing a new invoice.';
   }
   if (!APPROVED_STATUSES.has(String(context.status ?? ''))) {
     return 'Approve the booking before sending the invoice and payment link.';

@@ -142,6 +142,8 @@ export interface InvoiceActionBookingContext {
   paymentStatus?: string | null;
   /** Wire or display status — first-issue send requires Approved/Confirmed. */
   status?: string | null;
+  balanceDue?: number | null;
+  hasOpenEditChangeRequest?: boolean;
   billingName?: string | null;
   billingCompany?: string | null;
   billingEmail?: string | null;
@@ -568,6 +570,8 @@ export function InvoiceActionDialog({
   const issueContext = {
     status: booking?.status,
     paymentStatus: booking?.paymentStatus,
+    balanceDue: booking?.balanceDue ?? null,
+    hasOpenEditChangeRequest: Boolean(booking?.hasOpenEditChangeRequest),
     mode,
   };
 

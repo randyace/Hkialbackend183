@@ -1888,7 +1888,10 @@ export function BookingReviewPage({
                     </p>
                   </div>
                 )}
-                {showSidebarDecisionActions && reviewStage === 'staff' && booking.requestType === 'New Booking Request' && (
+                {showSidebarDecisionActions
+                  && reviewStage === 'staff'
+                  && (booking.requestType === 'New Booking Request' || booking.requestType === 'Edit Booking Request')
+                  && (
                   <div
                     className="rounded-md border border-gray-200 bg-gray-50 p-3"
                     data-testid="auto-send-invoice-radio"
@@ -1925,7 +1928,10 @@ export function BookingReviewPage({
                     </div>
                   </div>
                 )}
-                {showSidebarDecisionActions && reviewStage === 'supervisor' && booking.requestType === 'New Booking Request' && (
+                {showSidebarDecisionActions
+                  && reviewStage === 'supervisor'
+                  && (booking.requestType === 'New Booking Request' || booking.requestType === 'Edit Booking Request')
+                  && (
                   <div
                     className={`rounded-md border p-3 ${
                       autoSendInvoice

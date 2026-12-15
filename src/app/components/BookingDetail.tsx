@@ -840,6 +840,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
   const allInvoices = buildManageInvoicesList(bookingInvoicesPersisted, {
     bookingNo: booking.bookingNo,
     totalAmount: bookingMasterTotal,
+    amountCollected: booking.amountCollected ?? null,
+    balanceDue: booking.balanceDue ?? null,
+    hasOpenEditChangeRequest: Boolean(booking.hasOpenEditChangeRequest),
     priceBreakdown: bookingMasterBreakdown,
     paymentStatus: booking.paymentStatus,
     complimentaryGuests: {
@@ -5685,6 +5688,8 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           serviceRemarks: formData?.invoiceRemarks ?? booking.invoiceRemarks ?? null,
           status: booking.status,
           paymentStatus: booking.paymentStatus,
+          balanceDue: booking.balanceDue ?? null,
+          hasOpenEditChangeRequest: Boolean(booking.hasOpenEditChangeRequest),
           billingName: formData?.billingName ?? booking.billingName,
           billingCompany: formData?.billingCompany ?? booking.billingCompany,
           billingEmail: formData?.billingEmail ?? booking.billingEmail,
