@@ -206,6 +206,40 @@ function dateTimeToAbsMinutes(date: string, time: string): number | null {
 }
 
 /**
+ * Derive synchronized Visit Date & Time (`visitDate`, `visitTime`) from
+ * `flightDate` + `flightTime` + `flightType`:
+ *   - Departure (`Departure` / `D`): 3 hours before `flightTime` (cross-midnight shifts `visitDate` -1 day)
+ *   - Arrival / Transit / other: exact `flightDate` + `flightTime` (1st-leg arrival)
+ */
+export function deriveSyncedVisitSchedule(params: {
+  flightDate?: string | null;
+  flightTime?: string | null;
+  flightType?: string | null;
+}): { visitDate: string; visitTime: string } | null {
+  const rawDate = (params.flightDate ?? '').trim().slice(0, 10);
+  const rawTime = (params.flightTime ?? '').trim().slice(0, 5);
+  const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate);
+  const tm = /^(\d{1,2}):(\d{2})$/.exec(rawTime);
+  if (!dm || !tm) return null;
+  const hour = Number(tm[1]);
+  const minute = Number(tm[2]);
+  if (hour > 23 || minute > 59) return null;
+
+  const isDeparture = ['DEPARTURE', 'D'].includes(
+    String(params.flightType ?? '').trim().toUpperCase(),
+  );
+  const offsetMins = isDeparture ? -180 : 0;
+  const utcMs =
+    Date.UTC(+dm[1], +dm[2] - 1, +dm[3], hour, minute) + offsetMins * 60_000;
+  const dt = new Date(utcMs);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    visitDate: `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`,
+    visitTime: `${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}`,
+  };
+}
+
+/**
  * Compute the valid visit-time range and a violation message for a booking
  * per Sky's 3h rule (see block comment above). Returns empty range when
  * `visitTime` / `visitDate` is unset OR any flight date+time field needed

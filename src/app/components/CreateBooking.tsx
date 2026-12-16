@@ -53,7 +53,7 @@ import { toast } from 'sonner@2.0.3';
 // 2026-06-28 (round 6.2.74) — Sky's 3h booking-time rule. The helper
 // computes the valid visitTime range + an error message; reused by
 // EditSectionFlight in the admin edit page.
-import { computeVisitTimeRange } from './BookingEditView';
+import { computeVisitTimeRange, deriveSyncedVisitSchedule } from './BookingEditView';
 import { NationalityTypeahead } from '../../../../../components/NationalityTypeahead';
 import { AirportTypeahead } from '../../../../../components/AirportTypeahead';
 import { REGION_CODES as FALLBACK_REGION_CODES } from '../../../../../utils/regionCodes';
@@ -3171,6 +3171,15 @@ export function CreateBooking({
                         setFlightDestination('HKG');
                         setFlightOrigin((prev) => (prev === 'HKG' ? '' : prev));
                       }
+                      const synced = deriveSyncedVisitSchedule({
+                        flightDate: arrivalDate || visitDate,
+                        flightTime,
+                        flightType: ft,
+                      });
+                      if (synced) {
+                        setVisitDate(synced.visitDate);
+                        setVisitTime(synced.visitTime);
+                      }
                     }}
                     className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full border text-sm transition-colors ${
                       flightType === ft ? activeClass : 'border-gray-300 text-gray-600 hover:border-gray-400'
@@ -3190,7 +3199,20 @@ export function CreateBooking({
               </label>
               <StringDatePicker
                 value={arrivalDate}
-                onChange={setArrivalDate}
+                onChange={(next) => {
+                  setArrivalDate(next);
+                  const synced = deriveSyncedVisitSchedule({
+                    flightDate: next,
+                    flightTime,
+                    flightType,
+                  });
+                  if (synced) {
+                    setVisitDate(synced.visitDate);
+                    setVisitTime(synced.visitTime);
+                  } else if (next) {
+                    setVisitDate(next);
+                  }
+                }}
                 minDate={minBookingDateYmd}
                 placeholderText="dd/mm/yyyy"
               />
@@ -3228,6 +3250,8 @@ export function CreateBooking({
                         });
                         if (!result) return;
                         if (result.flightNo) setFlightNo(result.flightNo.toUpperCase());
+                        const nextFlightDate = result.flightDate || arrivalDate;
+                        const nextFlightTime = result.flightTime || flightTime;
                         if (result.flightDate) setArrivalDate(result.flightDate);
                         if (result.flightTime) {
                           setFlightTime(result.flightTime);
@@ -3238,6 +3262,17 @@ export function CreateBooking({
                             delete n.flightNo;
                             return n;
                           });
+                        }
+                        const synced = deriveSyncedVisitSchedule({
+                          flightDate: nextFlightDate,
+                          flightTime: nextFlightTime,
+                          flightType,
+                        });
+                        if (synced) {
+                          setVisitDate(synced.visitDate);
+                          setVisitTime(synced.visitTime);
+                        } else if (result.flightDate) {
+                          setVisitDate(result.flightDate);
                         }
                         if (result.origin) setFlightOrigin(result.origin);
                         if (result.destination) setFlightDestination(result.destination);
@@ -3276,7 +3311,28 @@ export function CreateBooking({
               <Time5MinSelect
                 id="create-flightTime"
                 value={flightTime}
-                onChange={(v) => { setFlightTime(v); setFieldErrors((prev) => { if (!prev.flightTime) return prev; const n = { ...prev }; delete n.flightTime; return n; }); }}
+                onChange={(v) => {
+                  setFlightTime(v);
+                  const synced = deriveSyncedVisitSchedule({
+                    flightDate: arrivalDate || visitDate,
+                    flightTime: v,
+                    flightType,
+                  });
+                  if (synced) {
+                    setVisitDate(synced.visitDate);
+                    setVisitTime(synced.visitTime);
+                    setFieldErrors((prev) => {
+                      if (!prev.flightTime && !prev.visitDate && !prev.visitTime) return prev;
+                      const n = { ...prev };
+                      delete n.flightTime;
+                      delete n.visitDate;
+                      delete n.visitTime;
+                      return n;
+                    });
+                    return;
+                  }
+                  setFieldErrors((prev) => { if (!prev.flightTime) return prev; const n = { ...prev }; delete n.flightTime; return n; });
+                }}
                 wrapperClassName={`w-full px-3 py-2 border rounded-md text-sm focus-within:ring-2 focus-within:ring-blue-300 ${fieldErrors.flightTime ? 'border-red-400 bg-red-50' : 'border-gray-300'}`}
                 testId="create-flightTime"
               />

@@ -32,7 +32,7 @@ import {
 import type {
   BookingFormData, EditFlightType, EditFlightClass, EditPaymentMode,
 } from '../../BookingEditView';
-import { computeVisitTimeRange } from '../../BookingEditView';
+import { computeVisitTimeRange, deriveSyncedVisitSchedule } from '../../BookingEditView';
 import { getLaravelFieldError } from '../../../../../../../lib/api/errors';
 import { StringDatePicker } from '../../../../../../ui/CustomDatePicker';
 
@@ -218,6 +218,7 @@ export function EditSectionFlight({
       ? undefined
       : (rawDateTimeError || clientFutureError);
   const flightNoError = getLaravelFieldError(fieldErrors, 'flight_no');
+  const flightDateError = getLaravelFieldError(fieldErrors, 'flight_date');
   const flightTimeError = getLaravelFieldError(fieldErrors, 'flight_time');
   const flightOriginError = getLaravelFieldError(fieldErrors, 'flight_origin');
   const flightDestError = getLaravelFieldError(fieldErrors, 'flight_destination');
@@ -269,11 +270,18 @@ export function EditSectionFlight({
             value={flightType}
             onValueChange={v => {
               const nextType = v as EditFlightType;
+              const synced = deriveSyncedVisitSchedule({
+                flightDate: formData.arrivalDate || formData.visitDate,
+                flightTime: formData.flightTime,
+                flightType: nextType,
+              });
+              const visitPatch = synced ?? {};
               if (nextType === 'Departure') {
                 onFormChange({
                   flightType: nextType,
                   flightOrigin: 'HKG',
                   flightDestination: formData.flightDestination === 'HKG' ? '' : formData.flightDestination,
+                  ...visitPatch,
                 });
                 return;
               }
@@ -282,10 +290,11 @@ export function EditSectionFlight({
                   flightType: nextType,
                   flightOrigin: formData.flightOrigin === 'HKG' ? '' : formData.flightOrigin,
                   flightDestination: 'HKG',
+                  ...visitPatch,
                 });
                 return;
               }
-              onFormChange({ flightType: nextType });
+              onFormChange({ flightType: nextType, ...visitPatch });
             }}
           >
             <SelectTrigger className={flightTypeError ? INPUT_ERROR_CLS : undefined}><SelectValue /></SelectTrigger>
@@ -317,13 +326,48 @@ export function EditSectionFlight({
         </div>
 
         <div>
+          <label className="block text-sm text-gray-600 mb-[10px]">
+            {flightType === 'Arrival' ? 'Arrival Date' : flightType === 'Departure' ? 'Departure Date' : 'Flight Date'}
+          </label>
+          <StringDatePicker
+            id="edit-flight-date"
+            value={formData.arrivalDate ?? formData.visitDate ?? ''}
+            onChange={(next) => {
+              const synced = deriveSyncedVisitSchedule({
+                flightDate: next,
+                flightTime: formData.flightTime,
+                flightType,
+              });
+              onFormChange({
+                arrivalDate: next,
+                ...(synced ?? (next ? { visitDate: next } : {})),
+              });
+            }}
+            className={`w-full border rounded-md px-3 py-2 text-sm ${flightDateError ? INPUT_ERROR_CLS : INPUT_OK_CLS}`}
+          />
+          <FieldErrorHint message={flightDateError} testId="edit-flight-date-error" />
+        </div>
+
+        <div>
           <label className="block text-sm text-gray-600 mb-[10px]">Flight Time</label>
           {/* 2026-07-07 (round 6.2.122) — Safari/Firefox timepicker
               fix (sibling finding from M35). Same port as the 3
               CreateBooking fields in 6.2.121. */}
           <Time5MinSelect
             value={formData.flightTime}
-            onChange={(v) => onFormChange({ flightTime: v })}
+            onChange={(v) => {
+              const effectiveFlightDate = formData.arrivalDate || formData.visitDate;
+              const synced = deriveSyncedVisitSchedule({
+                flightDate: effectiveFlightDate,
+                flightTime: v,
+                flightType,
+              });
+              onFormChange({
+                flightTime: v,
+                ...(effectiveFlightDate && !formData.arrivalDate ? { arrivalDate: effectiveFlightDate } : {}),
+                ...(synced ?? {}),
+              });
+            }}
             wrapperClassName={`w-full border rounded-md px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-blue-300 ${
               flightTimeError ? INPUT_ERROR_CLS : INPUT_OK_CLS
             }`}
@@ -521,7 +565,7 @@ export function EditSectionFlight({
         </div>
         {scheduleLocked && (
           <p className="text-xs text-gray-500 mb-3" data-testid="edit-visit-schedule-lock-hint">
-            Visit Date/Time are locked so you can save other booking details without changing the visit timestamp.
+            Visit Date/Time automatically sync with Flight Date/Time (Departure: 3h before flight; Arrival: at flight time). Unlock only if you need a custom override.
           </p>
         )}
         <div className="grid grid-cols-3 gap-6">
