@@ -196,9 +196,6 @@ export function EditSectionFlight({
   // flightTime / leg2FlightTime are unset (caller gates the Save button).
   const visitTimeRange = computeVisitTimeRange(formData);
   const visitTimeRangeError = visitTimeRange.error;
-  const visitTimeHint = visitTimeRange.min && visitTimeRange.max
-    ? `Must be between ${visitTimeRange.min} and ${visitTimeRange.max}`
-    : null;
 
   const originalStamp = visitStamp(originalVisitDate, originalVisitTime);
   const currentStamp = visitStamp(formData.visitDate, formData.visitTime);
@@ -574,10 +571,10 @@ export function EditSectionFlight({
             <Time5MinSelect
               value={formData.visitTime}
               onChange={(v) => onFormChange({ visitTime: v })}
-              disabled={scheduleLocked}
-              wrapperClassName={`w-full border rounded-md px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-blue-300 ${
+              disabled
+              wrapperClassName={`w-full border rounded-md px-3 py-2 text-sm bg-gray-50 text-gray-500 opacity-75 cursor-not-allowed ${
                 visitTimeRangeError || dateTimeError ? INPUT_ERROR_CLS : INPUT_OK_CLS
-              }${scheduleLocked ? ' opacity-70 cursor-not-allowed' : ''}`}
+              }`}
               testId="edit-visit-time"
             />
             {(visitTimeRangeError || dateTimeError) ? (
@@ -589,14 +586,14 @@ export function EditSectionFlight({
                 <AlertCircle className="w-3 h-3 flex-shrink-0 mt-0.5" />
                 <span>{visitTimeRangeError || dateTimeError}</span>
               </p>
-            ) : visitTimeHint ? (
+            ) : (
               <p
-                className="text-xs text-gray-500 mt-1"
+                className="text-xs text-gray-400 mt-1"
                 data-testid="edit-visit-time-hint"
               >
-                {visitTimeHint} (3h rule)
+                Auto-synced with Flight Time
               </p>
-            ) : null}
+            )}
           </div>
           <div>
             <label className="block text-sm text-gray-600 mb-[10px]">Payment Mode</label>

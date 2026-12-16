@@ -340,6 +340,7 @@ function Time5MinSelect({
   value,
   onChange,
   required,
+  disabled,
   wrapperClassName,
   wrapperStyle,
   testId,
@@ -348,6 +349,7 @@ function Time5MinSelect({
   value: string;
   onChange: (next: string) => void;
   required?: boolean;
+  disabled?: boolean;
   wrapperClassName?: string;
   wrapperStyle?: React.CSSProperties;
   testId?: string;
@@ -367,6 +369,7 @@ function Time5MinSelect({
       safeM = mStr.padStart(2, '0').slice(0, 2);
     }
   }
+  const selectCls = `${TIME5MIN_SELECT_CLS} ${disabled ? '!cursor-not-allowed' : ''}`;
   return (
     <div
       id={id}
@@ -380,7 +383,8 @@ function Time5MinSelect({
         value={safeH}
         onChange={(e) => onChange(`${e.target.value}:${safeM || '00'}`)}
         required={required}
-        className={TIME5MIN_SELECT_CLS}
+        disabled={disabled}
+        className={selectCls}
       >
         <option value="" disabled hidden>HH</option>
         {TIME5MIN_HOURS.map((hh) => (
@@ -393,7 +397,8 @@ function Time5MinSelect({
         value={safeM}
         onChange={(e) => onChange(`${safeH || '00'}:${e.target.value}`)}
         required={required}
-        className={TIME5MIN_SELECT_CLS}
+        disabled={disabled}
+        className={selectCls}
       >
         <option value="" disabled hidden>MM</option>
         {TIME5MIN_MINUTES.map((mm) => (
@@ -2410,10 +2415,10 @@ export function CreateBooking({
     }
     if (!visitDate) {
       issues.push({
-        fieldId: 'create-visit-date',
+        fieldId: 'create-arrival-date',
         key: 'visitDate',
         label: 'Visit Date',
-        message: 'Please enter the visit date.',
+        message: 'Please select the flight date.',
       });
     }
     if (!visitTime) {
@@ -3195,12 +3200,17 @@ export function CreateBooking({
             {/* Flight Date — label changes with type */}
             <div>
               <label className="text-sm font-medium block" style={{ marginBottom: '10px' }}>
-                {flightType === 'Arrival' ? 'Arrival Date' : flightType === 'Departure' ? 'Departure Date' : 'Flight Date'}
+                {flightType === 'Arrival' ? 'Arrival Date' : flightType === 'Departure' ? 'Departure Date' : 'Flight Date'} <span className="text-red-500">*</span>
               </label>
               <StringDatePicker
+                id="create-arrival-date"
                 value={arrivalDate}
                 onChange={(next) => {
                   setArrivalDate(next);
+                  if (!next) {
+                    setVisitDate('');
+                    return;
+                  }
                   const synced = deriveSyncedVisitSchedule({
                     flightDate: next,
                     flightTime,
@@ -3209,13 +3219,25 @@ export function CreateBooking({
                   if (synced) {
                     setVisitDate(synced.visitDate);
                     setVisitTime(synced.visitTime);
-                  } else if (next) {
+                  } else {
                     setVisitDate(next);
                   }
+                  setFieldErrors((prev) => {
+                    if (!prev.visitDate) return prev;
+                    const n = { ...prev };
+                    delete n.visitDate;
+                    return n;
+                  });
                 }}
                 minDate={minBookingDateYmd}
                 placeholderText="dd/mm/yyyy"
+                className={fieldErrors.visitDate ? 'border-red-400 bg-red-50' : undefined}
               />
+              {fieldErrors.visitDate && (
+                <p className="text-xs text-red-600 mt-1 flex items-center gap-1" role="alert">
+                  <AlertCircle className="w-3 h-3" />{fieldErrors.visitDate}
+                </p>
+              )}
             </div>
           </div>
 
@@ -3313,6 +3335,10 @@ export function CreateBooking({
                 value={flightTime}
                 onChange={(v) => {
                   setFlightTime(v);
+                  if (!v) {
+                    setVisitTime('');
+                    return;
+                  }
                   const synced = deriveSyncedVisitSchedule({
                     flightDate: arrivalDate || visitDate,
                     flightTime: v,
@@ -3321,17 +3347,17 @@ export function CreateBooking({
                   if (synced) {
                     setVisitDate(synced.visitDate);
                     setVisitTime(synced.visitTime);
-                    setFieldErrors((prev) => {
-                      if (!prev.flightTime && !prev.visitDate && !prev.visitTime) return prev;
-                      const n = { ...prev };
-                      delete n.flightTime;
-                      delete n.visitDate;
-                      delete n.visitTime;
-                      return n;
-                    });
-                    return;
+                  } else {
+                    setVisitTime(v);
                   }
-                  setFieldErrors((prev) => { if (!prev.flightTime) return prev; const n = { ...prev }; delete n.flightTime; return n; });
+                  setFieldErrors((prev) => {
+                    if (!prev.flightTime && !prev.visitDate && !prev.visitTime) return prev;
+                    const n = { ...prev };
+                    delete n.flightTime;
+                    if (synced) delete n.visitDate;
+                    delete n.visitTime;
+                    return n;
+                  });
                 }}
                 wrapperClassName={`w-full px-3 py-2 border rounded-md text-sm focus-within:ring-2 focus-within:ring-blue-300 ${fieldErrors.flightTime ? 'border-red-400 bg-red-50' : 'border-gray-300'}`}
                 testId="create-flightTime"
@@ -3527,7 +3553,7 @@ export function CreateBooking({
         <Card className="p-6">
           <h2 className="mb-6">Booking Details</h2>
 
-          {/* Visit Date / Time */}
+          {/* Visit Date / Time — read-only, auto-synced 1:1 with Flight Date & Time */}
           <div className="grid grid-cols-2 gap-6 mb-6">
             <div>
               <label className="text-sm font-medium block" style={{ marginBottom: '10px' }}>Visit Date <span className="text-red-500">*</span></label>
@@ -3535,6 +3561,8 @@ export function CreateBooking({
                 id="create-visit-date"
                 value={visitDate}
                 minDate={minBookingDateYmd}
+                disabled
+                isClearable={false}
                 placeholderText="dd/mm/yyyy"
                 onChange={(next) => {
                   setVisitDate(next);
@@ -3545,11 +3573,15 @@ export function CreateBooking({
                     return n;
                   });
                 }}
-                className={fieldErrors.visitDate ? 'border-red-400 bg-red-50' : undefined}
+                className={fieldErrors.visitDate ? 'border-red-400 bg-red-50 text-gray-500 cursor-not-allowed' : '!bg-gray-50 text-gray-500 cursor-not-allowed'}
               />
-              {fieldErrors.visitDate && (
+              {fieldErrors.visitDate ? (
                 <p className="text-xs text-red-600 mt-1 flex items-center gap-1" role="alert">
                   <AlertCircle className="w-3 h-3" />{fieldErrors.visitDate}
+                </p>
+              ) : (
+                <p className="text-xs text-gray-400 mt-1" data-testid="create-visit-date-hint">
+                  Auto-synced with Flight Date
                 </p>
               )}
             </div>
@@ -3573,15 +3605,20 @@ export function CreateBooking({
                 value={visitTime}
                 onChange={(v) => { setVisitTime(v); setFieldErrors((prev) => { if (!prev.visitTime) return prev; const n = { ...prev }; delete n.visitTime; return n; }); }}
                 required
-                wrapperClassName={`w-full px-3 py-2 border rounded-md text-sm focus-within:ring-2 focus-within:ring-blue-300 ${
+                disabled
+                wrapperClassName={`w-full px-3 py-2 border rounded-md text-sm ${
                   visitTimeRangeError || fieldErrors.visitTime ? 'border-red-400 bg-red-50' : 'border-gray-300'
-                }`}
+                } bg-gray-50 text-gray-500 opacity-75 cursor-not-allowed`}
                 testId="create-visit-time"
               />
-              {(visitTimeRangeError || fieldErrors.visitTime) && (
+              {(visitTimeRangeError || fieldErrors.visitTime) ? (
                 <p className="text-xs text-red-600 mt-1 flex items-start gap-1" data-testid="create-visit-time-error" role="alert">
                   <AlertCircle className="w-3 h-3 flex-shrink-0 mt-0.5" />
                   <span>{visitTimeRangeError || fieldErrors.visitTime}</span>
+                </p>
+              ) : (
+                <p className="text-xs text-gray-400 mt-1" data-testid="create-visit-time-hint">
+                  Auto-synced with Flight Time
                 </p>
               )}
             </div>
