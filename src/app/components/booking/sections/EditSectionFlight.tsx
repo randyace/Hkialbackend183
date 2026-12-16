@@ -218,7 +218,6 @@ export function EditSectionFlight({
       ? undefined
       : (rawDateTimeError || clientFutureError);
   const flightNoError = getLaravelFieldError(fieldErrors, 'flight_no');
-  const flightDateError = getLaravelFieldError(fieldErrors, 'flight_date');
   const flightTimeError = getLaravelFieldError(fieldErrors, 'flight_time');
   const flightOriginError = getLaravelFieldError(fieldErrors, 'flight_origin');
   const flightDestError = getLaravelFieldError(fieldErrors, 'flight_destination');
@@ -323,29 +322,6 @@ export function EditSectionFlight({
             placeholder="e.g. CX234"
           />
           <FieldErrorHint message={flightNoError} />
-        </div>
-
-        <div>
-          <label className="block text-sm text-gray-600 mb-[10px]">
-            {flightType === 'Arrival' ? 'Arrival Date' : flightType === 'Departure' ? 'Departure Date' : 'Flight Date'}
-          </label>
-          <StringDatePicker
-            id="edit-flight-date"
-            value={formData.arrivalDate ?? formData.visitDate ?? ''}
-            onChange={(next) => {
-              const synced = deriveSyncedVisitSchedule({
-                flightDate: next,
-                flightTime: formData.flightTime,
-                flightType,
-              });
-              onFormChange({
-                arrivalDate: next,
-                ...(synced ?? (next ? { visitDate: next } : {})),
-              });
-            }}
-            className={`w-full border rounded-md px-3 py-2 text-sm ${flightDateError ? INPUT_ERROR_CLS : INPUT_OK_CLS}`}
-          />
-          <FieldErrorHint message={flightDateError} testId="edit-flight-date-error" />
         </div>
 
         <div>
@@ -574,7 +550,7 @@ export function EditSectionFlight({
             <StringDatePicker
               id="edit-visit-date"
               value={formData.visitDate}
-              onChange={(next) => onFormChange({ visitDate: next })}
+              onChange={(next) => onFormChange({ visitDate: next, arrivalDate: next })}
               disabled={scheduleLocked}
               className={`w-full border rounded-md px-3 py-2 text-sm ${dateTimeError ? INPUT_ERROR_CLS : INPUT_OK_CLS}${scheduleLocked ? ' opacity-70 cursor-not-allowed' : ''}`}
             />
