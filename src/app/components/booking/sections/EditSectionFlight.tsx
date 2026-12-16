@@ -267,10 +267,11 @@ export function EditSectionFlight({
           <label className="block text-sm text-gray-600 mb-[10px]">Flight Type</label>
           <Select
             value={flightType}
+            disabled={scheduleLocked}
             onValueChange={v => {
               const nextType = v as EditFlightType;
               const synced = deriveSyncedVisitSchedule({
-                flightDate: formData.arrivalDate || formData.visitDate,
+                flightDate: formData.visitDate || formData.arrivalDate,
                 flightTime: formData.flightTime,
                 flightType: nextType,
               });
@@ -296,7 +297,7 @@ export function EditSectionFlight({
               onFormChange({ flightType: nextType, ...visitPatch });
             }}
           >
-            <SelectTrigger className={flightTypeError ? INPUT_ERROR_CLS : undefined}><SelectValue /></SelectTrigger>
+            <SelectTrigger className={`${flightTypeError ? INPUT_ERROR_CLS : ''}${scheduleLocked ? ' opacity-70 cursor-not-allowed' : ''}`}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="Departure">Departure</SelectItem>
               <SelectItem value="Arrival">Arrival</SelectItem>
@@ -317,8 +318,9 @@ export function EditSectionFlight({
             id="edit-flight-no"
             type="text"
             value={formData.flightNo}
+            disabled={scheduleLocked}
             onChange={e => onFormChange({ flightNo: e.target.value.toUpperCase() })}
-            className={`w-full border rounded-md px-3 py-2 text-sm uppercase ${flightNoError ? INPUT_ERROR_CLS : INPUT_OK_CLS}`}
+            className={`w-full border rounded-md px-3 py-2 text-sm uppercase ${flightNoError ? INPUT_ERROR_CLS : INPUT_OK_CLS}${scheduleLocked ? ' opacity-70 cursor-not-allowed' : ''}`}
             placeholder="e.g. CX234"
           />
           <FieldErrorHint message={flightNoError} />
@@ -331,22 +333,18 @@ export function EditSectionFlight({
               CreateBooking fields in 6.2.121. */}
           <Time5MinSelect
             value={formData.flightTime}
+            disabled={scheduleLocked}
             onChange={(v) => {
-              const effectiveFlightDate = formData.arrivalDate || formData.visitDate;
-              const synced = deriveSyncedVisitSchedule({
-                flightDate: effectiveFlightDate,
-                flightTime: v,
-                flightType,
-              });
+              const effectiveDate = formData.visitDate || formData.arrivalDate;
               onFormChange({
                 flightTime: v,
-                ...(effectiveFlightDate && !formData.arrivalDate ? { arrivalDate: effectiveFlightDate } : {}),
-                ...(synced ?? {}),
+                visitTime: v,
+                ...(effectiveDate ? { visitDate: effectiveDate, arrivalDate: effectiveDate } : {}),
               });
             }}
             wrapperClassName={`w-full border rounded-md px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-blue-300 ${
               flightTimeError ? INPUT_ERROR_CLS : INPUT_OK_CLS
-            }`}
+            }${scheduleLocked ? ' opacity-70 cursor-not-allowed' : ''}`}
             testId="edit-section-flightTime"
           />
           <FieldErrorHint message={flightTimeError} />
@@ -541,7 +539,7 @@ export function EditSectionFlight({
         </div>
         {scheduleLocked && (
           <p className="text-xs text-gray-500 mb-3" data-testid="edit-visit-schedule-lock-hint">
-            Visit Date/Time automatically sync with Flight Date/Time (Departure: 3h before flight; Arrival: at flight time). Unlock only if you need a custom override.
+            Flight Info &amp; Visit Date/Time are locked for past bookings. Click Unlock to Reschedule if you need to edit them.
           </p>
         )}
         <div className="grid grid-cols-3 gap-6">

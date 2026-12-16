@@ -206,10 +206,10 @@ function dateTimeToAbsMinutes(date: string, time: string): number | null {
 }
 
 /**
- * Derive synchronized Visit Date & Time (`visitDate`, `visitTime`) from
- * `flightDate` + `flightTime` + `flightType`:
- *   - Departure (`Departure` / `D`): 3 hours before `flightTime` (cross-midnight shifts `visitDate` -1 day)
- *   - Arrival / Transit / other: exact `flightDate` + `flightTime` (1st-leg arrival)
+ * Derive synchronized Visit Date & Time (`visitDate`, `visitTime`) 1:1 from
+ * `flightDate` + `flightTime` (matching Customer Portal).
+ * POS Reserve Window and Booking Schedules compute the -3h Departure buffer
+ * directly from `flight_time` + `flight_type`.
  */
 export function deriveSyncedVisitSchedule(params: {
   flightDate?: string | null;
@@ -225,17 +225,10 @@ export function deriveSyncedVisitSchedule(params: {
   const minute = Number(tm[2]);
   if (hour > 23 || minute > 59) return null;
 
-  const isDeparture = ['DEPARTURE', 'D'].includes(
-    String(params.flightType ?? '').trim().toUpperCase(),
-  );
-  const offsetMins = isDeparture ? -180 : 0;
-  const utcMs =
-    Date.UTC(+dm[1], +dm[2] - 1, +dm[3], hour, minute) + offsetMins * 60_000;
-  const dt = new Date(utcMs);
   const pad = (n: number) => String(n).padStart(2, '0');
   return {
-    visitDate: `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`,
-    visitTime: `${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}`,
+    visitDate: rawDate,
+    visitTime: `${pad(hour)}:${pad(minute)}`,
   };
 }
 
