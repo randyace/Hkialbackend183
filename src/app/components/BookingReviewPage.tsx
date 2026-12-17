@@ -232,6 +232,11 @@ interface PendingBooking {
   supervisorRejectionReason?: string;
   supervisorRejectedAt?: string;
   supervisorRejectedByName?: string;
+  rejectedEditNotice?: {
+    reason?: string;
+    rejectedAt?: string;
+    rejectedByName?: string;
+  };
   hasPrivateTransport?: boolean;
   privateTransportVehicles?: Array<{
     driverName: string;
@@ -926,6 +931,46 @@ export function BookingReviewPage({
               </span>
             )}
           </div>
+        </Card>
+      )}
+
+      {booking.rejectedEditNotice && booking.requestType === 'New Booking Request' && (
+        <Card
+          className="p-5 border-amber-200 bg-amber-50"
+          data-testid="rejected-edit-reapproval-banner"
+        >
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-amber-800 mb-1.5 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+            Previous Edit Request Rejected — Re-approval Required
+          </h3>
+          <p className="text-sm text-amber-900 mb-2">
+            The guest&apos;s previous edit request was rejected and the original booking details have been preserved. Because the prior unpaid payment link was revoked during edit review, please re-approve the original booking to issue a new payment link.
+          </p>
+          {booking.rejectedEditNotice.reason && (
+            <p className="text-sm text-amber-950 bg-white/70 border border-amber-200/80 rounded px-3 py-2 mb-2" data-testid="rejected-edit-reason">
+              <span className="font-medium">Rejected Edit Reason:</span> {booking.rejectedEditNotice.reason}
+            </p>
+          )}
+          {(booking.rejectedEditNotice.rejectedByName || booking.rejectedEditNotice.rejectedAt) && (
+            <div className="flex items-center gap-4 text-xs text-amber-700">
+              {booking.rejectedEditNotice.rejectedByName && (
+                <span>
+                  Rejected by <strong>{booking.rejectedEditNotice.rejectedByName}</strong>
+                </span>
+              )}
+              {booking.rejectedEditNotice.rejectedAt && (
+                <span>
+                  {(() => {
+                    const raw = booking.rejectedEditNotice.rejectedAt;
+                    if (!raw) return '';
+                    const d = new Date(raw);
+                    if (Number.isNaN(d.getTime())) return raw;
+                    return d.toLocaleString('sv-SE', { timeZone: 'Asia/Hong_Kong' }).replace('T', ' ');
+                  })()}
+                </span>
+              )}
+            </div>
+          )}
         </Card>
       )}
 
