@@ -6,15 +6,16 @@
  * CI4 container passes real bookings; empty array renders an empty view.
  */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
-  Search, Calendar, Clock, RotateCcw,
+  Search, Calendar, RotateCcw,
   Building2, Plane, User, BadgePercent, ChevronDown, ChevronUp,
   Filter, AlertCircle,
 } from 'lucide-react';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
+import { Skeleton } from './ui/skeleton';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from './ui/select';
@@ -184,19 +185,14 @@ export function BookingApprovalQueue({
       ? sortDir === 'asc' ? <ChevronUp className="w-3 h-3 inline ml-1" /> : <ChevronDown className="w-3 h-3 inline ml-1" />
       : null;
 
-  if (isLoading) {
-    return (
-      <div className="p-6 flex items-center justify-center h-64">
-        <div className="text-center text-gray-400 space-y-2">
-          <Clock className="w-8 h-8 mx-auto animate-spin" />
-          <p>Loading booking queue…</p>
-        </div>
-      </div>
-    );
-  }
+  const SKELETON_ROW_COUNT = 8;
 
   return (
-    <div className="p-6 space-y-5">
+    <div className="p-6 space-y-5" aria-busy={isLoading || undefined}>
+      {/* Accessible live announcement without exposing placeholder bars to screen readers */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {isLoading ? 'Loading booking approval queue…' : ''}
+      </p>
 
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -205,9 +201,15 @@ export function BookingApprovalQueue({
             <AlertCircle className="w-5 h-5 text-amber-500" />
             Booking Approval Queue
           </h1>
-          <p className="text-gray-500 mt-0.5">
-            {filtered.length} pending request{filtered.length !== 1 ? 's' : ''} awaiting review
-          </p>
+          {isLoading ? (
+            <div className="mt-1.5 flex items-center gap-2" aria-hidden="true">
+              <Skeleton className="h-4 w-56 bg-gray-200/80" />
+            </div>
+          ) : (
+            <p className="text-gray-500 mt-0.5">
+              {filtered.length} pending request{filtered.length !== 1 ? 's' : ''} awaiting review
+            </p>
+          )}
         </div>
       </div>
 
@@ -277,7 +279,82 @@ export function BookingApprovalQueue({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filtered.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: SKELETON_ROW_COUNT }, (_, idx) => (
+                  <tr
+                    key={`skeleton-row-${idx}`}
+                    data-testid="approval-queue-skeleton-row"
+                    aria-hidden="true"
+                    className="pointer-events-none select-none"
+                  >
+                    {/* Booking No. */}
+                    <td className="px-4 py-3.5">
+                      <Skeleton className="h-3.5 w-28 bg-gray-200/80" />
+                    </td>
+                    {/* Request badge */}
+                    <td className="px-4 py-3.5">
+                      <Skeleton className="h-5 w-12 rounded-full bg-gray-200/80" />
+                    </td>
+                    {/* Guest / Account */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-32 bg-gray-200/80" />
+                        <div className="flex items-center gap-1.5">
+                          <Skeleton className="h-3 w-16 bg-gray-100" />
+                          <Skeleton className="h-4 w-9 rounded bg-gray-200/70" />
+                          <Skeleton className="h-4 w-14 rounded bg-gray-100" />
+                        </div>
+                        <Skeleton className="h-3 w-24 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Suite & Flight */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1.5">
+                        <Skeleton className="h-4 w-20 bg-gray-200/80" />
+                        <Skeleton className="h-3 w-28 bg-gray-100" />
+                        <Skeleton className="h-3 w-16 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Visit Date */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1">
+                        <Skeleton className="h-3.5 w-24 bg-gray-200/80" />
+                        <Skeleton className="h-3 w-12 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Amount */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1.5 flex flex-col items-end">
+                        <Skeleton className="h-4 w-20 bg-gray-200/80" />
+                        <Skeleton className="h-3 w-14 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Submitted */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1">
+                        <Skeleton className="h-3 w-20 bg-gray-200/70" />
+                        <Skeleton className="h-3 w-12 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Updated At */}
+                    <td className="px-4 py-3.5">
+                      <div className="space-y-1">
+                        <Skeleton className="h-3 w-20 bg-gray-200/70" />
+                        <Skeleton className="h-3 w-12 bg-gray-100" />
+                      </div>
+                    </td>
+                    {/* Actions */}
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <Skeleton className="h-7 w-14 rounded-md bg-gray-200/80" />
+                        {mode === 'supervisor' && (
+                          <Skeleton className="h-7 w-7 rounded-md bg-gray-100" />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="text-center py-12 text-gray-400">
                     <Filter className="w-8 h-8 mx-auto mb-2 opacity-30" />
@@ -285,9 +362,8 @@ export function BookingApprovalQueue({
                   </td>
                 </tr>
               ) : filtered.map(booking => (
-                <>
+                <Fragment key={booking.id}>
                   <tr
-                    key={booking.id}
                     className="hover:bg-gray-50 cursor-pointer"
                     onClick={() => setExpandedId(expandedId === booking.id ? null : booking.id)}
                   >
@@ -451,7 +527,7 @@ export function BookingApprovalQueue({
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -459,7 +535,7 @@ export function BookingApprovalQueue({
       </Card>
 
       {/* Pagination */}
-      {totalPages > 1 && (
+      {!isLoading && totalPages > 1 && (
         <Pagination>
           <PaginationContent>
             <PaginationItem>
