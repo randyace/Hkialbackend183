@@ -125,6 +125,8 @@ interface Booking {
    * Optional so mock data and standalone previews stay valid.
    */
   requestType?: 'New' | 'Edit' | 'Cancel';
+  /** True when the booking has a pending change request or is in the staff/supervisor approval queue. */
+  isUnderApproval?: boolean;
   /**
    * 2026-08-19 — round 6.2.169 task 8 (Cirium flight schedule
    * auto-poll). Number of pending flight changes detected by the
@@ -1176,6 +1178,21 @@ export function BookingManagement({
                       <Badge className={getStatusColor(booking.status)}>
                         {booking.status}
                       </Badge>
+                      {(booking.isUnderApproval
+                        ?? (
+                          Boolean(booking.requestType)
+                          || booking.status === 'Pending for Review'
+                          || booking.status === 'Pending for Approval'
+                        )) && (
+                        <span
+                          data-testid={`bookings-list-row-${booking.id}-under-approval`}
+                          className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 text-[10px] font-medium"
+                          title="This booking is currently awaiting staff or supervisor approval."
+                        >
+                          <Clock className="w-3 h-3 flex-shrink-0" />
+                          This booking is under approval
+                        </span>
+                      )}
                       {showMissingMovementLogBadge(booking) && (
                         <span
                           data-testid={`bookings-list-row-${booking.id}-missing-movement-log`}
