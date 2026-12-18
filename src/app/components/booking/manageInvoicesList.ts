@@ -21,7 +21,11 @@ export function isBookingFeeInvoice(entry: InvoiceHistoryEntry): boolean {
 
 export function hasActiveBookingFeeInvoice(invoices: InvoiceHistoryEntry[]): boolean {
   return invoices.some(
-    (entry) => isBookingFeeInvoice(entry) && entry.status !== 'Voided' && !entry.isVirtual,
+    (entry) =>
+      isBookingFeeInvoice(entry)
+      && entry.status !== 'Voided'
+      && entry.status !== 'NonPaid'
+      && !entry.isVirtual,
   );
 }
 
@@ -45,7 +49,7 @@ export interface MasterInvoiceSource {
   complimentaryGuests?: ComplimentaryGuestInvoiceContext;
 }
 
-const SETTLED_INVOICE_STATUSES = new Set(['Paid', 'Voided', 'Refunded']);
+const SETTLED_INVOICE_STATUSES = new Set(['Paid', 'Voided', 'Refunded', 'NonPaid']);
 
 /** Persisted invoice that is still collectible (must not be painted Paid from booking). */
 export function hasUnpaidPersistedInvoice(invoices: InvoiceHistoryEntry[]): boolean {

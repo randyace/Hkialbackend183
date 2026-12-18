@@ -163,6 +163,8 @@ function getInvoiceStatusBadgeClass(status: string): string {
       return 'bg-green-100 text-green-800 border-green-200';
     case 'Voided':
       return 'bg-gray-100 text-gray-600 border-gray-200';
+    case 'NonPaid':
+      return 'bg-orange-100 text-orange-800 border-orange-200';
     case 'Sent':
     default:
       return 'bg-amber-100 text-amber-800 border-amber-200';
@@ -563,7 +565,7 @@ export function BookingInvoiceDialog({
                             variant="outline"
                             className={getInvoiceStatusBadgeClass(entry.status)}
                           >
-                            {entry.status}
+                            {entry.status === 'NonPaid' ? 'Non-Paid' : entry.status}
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-right text-gray-700 whitespace-nowrap">

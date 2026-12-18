@@ -257,6 +257,9 @@ function paidLabel(status: string): { label: string; className: string } {
   if (status === 'Voided') {
     return { label: 'Voided', className: 'bg-gray-100 text-gray-600 border-gray-200' };
   }
+  if (status === 'NonPaid') {
+    return { label: 'Non-Paid', className: 'bg-orange-100 text-orange-800 border-orange-200' };
+  }
   return { label: 'Unpaid', className: 'bg-amber-100 text-amber-800 border-amber-200' };
 }
 
@@ -581,9 +584,14 @@ export function InvoiceActionDialog({
   const isDraftRow = (entry: InvoiceHistoryEntry) =>
     Boolean(entry.isVirtual) || entry.status === 'Draft' || entry.status === 'Pending';
 
-  /** Paid / Voided / settled rows never show Generate/Copy payment actions. */
+  /** Paid / Voided / NonPaid / settled rows never show Generate/Copy payment actions. */
   const showPaymentLinkActions = (entry: InvoiceHistoryEntry) => {
-    if (entry.status === 'Paid' || entry.status === 'Voided' || entry.status === 'Refunded') {
+    if (
+      entry.status === 'Paid'
+      || entry.status === 'Voided'
+      || entry.status === 'NonPaid'
+      || entry.status === 'Refunded'
+    ) {
       return false;
     }
     if (Number(entry.totalAmount) <= 0) {
@@ -613,6 +621,7 @@ export function InvoiceActionDialog({
 
   const sendTitle = (entry: InvoiceHistoryEntry) => {
     if (entry.status === 'Voided') return 'Cannot send a voided invoice.';
+    if (entry.status === 'NonPaid') return 'Cannot send a non-paid expired invoice.';
     if (entry.isVirtual) return virtualInvoiceSendTooltip(entry, issueContext);
     return 'Send to Customer';
   };
@@ -861,8 +870,8 @@ export function InvoiceActionDialog({
       toast.error('Not signed in. Please log in to send.');
       return;
     }
-    if (entry.status === 'Voided') {
-      toast.error('Cannot send a voided invoice.');
+    if (entry.status === 'Voided' || entry.status === 'NonPaid') {
+      toast.error(entry.status === 'NonPaid' ? 'Cannot send a non-paid expired invoice.' : 'Cannot send a voided invoice.');
       return;
     }
     if (ccContactEmail && !contactEmail) {
@@ -1238,7 +1247,7 @@ export function InvoiceActionDialog({
                   const generateDisabled = rowBusy || Boolean(generateBlocked);
                   const copyUrl = staffFacingPaymentLinkUrl(entry.paymentLinkUrl) ?? '';
                   const canCopyPaymentLink = copyUrl !== '';
-                  const sendDisabled = rowBusy || entry.status === 'Voided' || (Boolean(entry.isVirtual) && !issuing);
+                  const sendDisabled = rowBusy || entry.status === 'Voided' || entry.status === 'NonPaid' || (Boolean(entry.isVirtual) && !issuing);
                   return (
                     <li
                       key={rowKey}
@@ -1542,7 +1551,7 @@ export function InvoiceActionDialog({
                 <Button
                   type="button"
                   variant={canIssue(selectedInvoice) ? 'default' : 'outline'}
-                  disabled={previewBusy || selectedInvoice.status === 'Voided' || (Boolean(selectedInvoice.isVirtual) && !canIssue(selectedInvoice))}
+                  disabled={previewBusy || selectedInvoice.status === 'Voided' || selectedInvoice.status === 'NonPaid' || (Boolean(selectedInvoice.isVirtual) && !canIssue(selectedInvoice))}
                   onClick={() => void sendToCustomer(selectedInvoice)}
                   data-testid={`invoice-action-preview-send-${invoiceRowKey(selectedInvoice)}`}
                   title={sendTitle(selectedInvoice)}
