@@ -113,6 +113,13 @@ export interface EditPassenger {
   age?: number;
   /** ISO 3166-1 alpha-2 */
   nationality?: string;
+  /** Customer Portal passenger role & allergy-chip metadata preserved across Admin saves. */
+  is_main_member?: boolean;
+  is_spouse?: boolean;
+  foodAllergyCodes?: string[];
+  dietaryCodes?: string[];
+  _originName?: string;
+  _originFoodAllergies?: string;
 }
 export interface EditNonFlyingGuest {
   title: string;
@@ -122,6 +129,13 @@ export interface EditNonFlyingGuest {
   foodAllergies?: string;
   /** Exact age (2–11) when ageGroup is Children (aged 2-11). */
   age?: number;
+  nationality?: string;
+  is_main_member?: boolean;
+  is_spouse?: boolean;
+  foodAllergyCodes?: string[];
+  dietaryCodes?: string[];
+  _originName?: string;
+  _originFoodAllergies?: string;
 }
 
 export interface EditLimoStop {
