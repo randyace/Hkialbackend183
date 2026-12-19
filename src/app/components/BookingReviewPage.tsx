@@ -63,6 +63,8 @@ interface PendingBooking {
   flightClass?: string;
   /** Account-level discount percent (`advanced_details.account.accountDiscountPct`). */
   accountDiscountPct?: number;
+  /** Pre-formatted contract discount summary (e.g. `15% (Contract)` or `-HK$1,500 (Contract)`). */
+  contractDiscountSummary?: string;
   /** Account remark (`advanced_details.account.accountRemark`). */
   accountRemark?: string;
   /** RFQ B8 celebrity / VIP-artist flag. */
@@ -670,15 +672,40 @@ export function BookingReviewPage({
   const promoCode = isStandalonePreview
     ? PROMO_CODES[id % PROMO_CODES.length]
     : (booking.promoCode || '');
+  const contractDiscountSummaryFromBreakdown = (() => {
+    if (booking.contractDiscountSummary && booking.contractDiscountSummary.trim()) {
+      return booking.contractDiscountSummary.trim();
+    }
+    const contractLines = (booking.priceBreakdown ?? []).filter(
+      (line) => line.key === 'contract_discount' && Number(line.subtotal ?? 0) < 0,
+    );
+    if (contractLines.length === 0) return '';
+    const uniquePcts = Array.from(
+      new Set(
+        contractLines
+          .map((line) => (typeof line.pct === 'number' && line.pct > 0 ? line.pct : null))
+          .filter((v): v is number => v !== null),
+      ),
+    );
+    if (uniquePcts.length === 1 && contractLines.every((line) => typeof line.pct === 'number' && line.pct > 0)) {
+      return `${uniquePcts[0]}% (Contract)`;
+    }
+    const totalSaved = Math.round(
+      contractLines.reduce((sum, line) => sum + Math.abs(Number(line.subtotal ?? 0)), 0),
+    );
+    return totalSaved > 0 ? `−HK$${totalSaved.toLocaleString()} (Contract)` : '';
+  })();
+
   const accountDiscount = isStandalonePreview
     ? (booking.agencyDiscountRate
       ? `${booking.agencyDiscountRate}% (Agency Default)`
       : id % 4 === 0 ? '10%' : '—')
-    : (booking.agencyDiscountRate
-      ? `${booking.agencyDiscountRate}% (Agency Default)`
-      : (typeof booking.accountDiscountPct === 'number' && booking.accountDiscountPct > 0
-        ? `${booking.accountDiscountPct}%`
-        : '—'));
+    : (typeof booking.accountDiscountPct === 'number' && booking.accountDiscountPct > 0
+      ? `${booking.accountDiscountPct}%`
+      : (contractDiscountSummaryFromBreakdown
+        || (booking.agencyDiscountRate
+          ? `${booking.agencyDiscountRate}% (Agency Default)`
+          : '—')));
   const accountRemark = isStandalonePreview
     ? (id % 2 === 0 ? 'VIP Member - Priority Service' : '—')
     : (booking.accountRemark?.trim() || '—');
