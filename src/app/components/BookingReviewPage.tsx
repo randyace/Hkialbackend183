@@ -476,7 +476,8 @@ export function BookingReviewPage({
   // preview). The fallback keeps the historical behaviour for
   // the figma make import (per INV-X1: don't break the figma
   // Make import).
-  const hasRealSuiteBreakdown = booking.numberOfPremiereSuites !== undefined
+  const hasRealSuiteBreakdown = !isStandalonePreview
+    || booking.numberOfPremiereSuites !== undefined
     || booking.vipPassengersInPremiereSuite !== undefined
     || booking.nonFlyingGuestsInPremiereSuite !== undefined
     || booking.vipPassengersInLoungeDeluxe !== undefined
@@ -498,29 +499,19 @@ export function BookingReviewPage({
     ? (booking.nonFlyingGuestsInLoungeDeluxe ?? 0)
     : Math.max(0, booking.nonFlyingGuests - nonFlyingPS);
 
-  // 2026-06-08 round 6.2.1 (review page data fix): the `passengers`
-  // and `nonFlyingGuestList` and `contact` arrays used to be derived
-  // exclusively from the hard-coded `*_SEEDS` mock data (selected by
-  // `id % N`). That made the review page show fake passengers like
-  // "John Smith / K12345678" even when the real booking had 3 different
-  // passengers. The fix: read from `booking.passengers[]` /
-  // `booking.nonFlyingGuestsList[]` / `booking.contactPerson{}` if
-  // they are populated, and ONLY fall back to the mock seeds when the
-  // booking is in standalone-preview mode (no prop passed). This keeps
-  // the standalone-preview behavior for the view's own use but
-  // ensures real data wins when the wrapper passes a real booking.
-  //
-  // The `psIdPS` and `psIdLD` indices map the Premiere Suite / Lounge
-  // Deluxe pax split (the `vipPS` / `vipLD` above) into the real
-  // passenger list: the first `vipPS` passengers belong to PS, the
-  // rest to LD. This is the round 6.0+6.1 mixed-kind pricing model.
+  // 2026-06-08 round 6.2.1 / 2026-12-19 fix: ONLY fall back to hard-coded
+  // `*_SEEDS` mock data when `isStandalonePreview` (`bookingProp === undefined`).
+  // When a real booking has not filled in passenger or non-flying guest names
+  // yet (e.g. agency phone/email reservation `D-20261219-41648` with `2 VIP`
+  // headcount and `passengers: []`), wrapper mode must render an honest empty
+  // state instead of inventing fake `John Smith / K12345678` passenger rows!
   const realPassengers = booking.passengers ?? [];
   const realNonFlying = booking.nonFlyingGuestsList ?? [];
   const hasRealPassengerData = realPassengers.length > 0;
   const hasRealNonFlyingData = realNonFlying.length > 0;
   const hasRealContact = !!booking.contactPerson;
 
-  const passengers = hasRealPassengerData
+  const passengers = !isStandalonePreview || hasRealPassengerData
     ? realPassengers.map((p) => ({
         title: p.title ?? '',
         firstName: p.firstName ?? '',
@@ -537,7 +528,7 @@ export function BookingReviewPage({
         PASSENGER_SEEDS[(id + idx) % PASSENGER_SEEDS.length],
       );
 
-  const nonFlyingGuestList = hasRealNonFlyingData
+  const nonFlyingGuestList = !isStandalonePreview || hasRealNonFlyingData
     ? realNonFlying.map((g) => ({
         title: g.title ?? '',
         firstName: g.firstName ?? '',
@@ -550,14 +541,21 @@ export function BookingReviewPage({
       );
 
   // Contact person
-  const contact = hasRealContact
+  const contact = !isStandalonePreview
     ? {
-        name: booking.contactPerson?.name ?? '',
-        email: booking.contactPerson?.email ?? '',
-        phone: booking.contactPerson?.phone ?? '',
-        memo: booking.contactPerson?.memo ?? '',
+        name: booking.contactPerson?.name?.trim() || '—',
+        email: booking.contactPerson?.email?.trim() || '—',
+        phone: booking.contactPerson?.phone?.trim() || '—',
+        memo: booking.contactPerson?.memo?.trim() || '',
       }
-    : CONTACT_SEEDS[id % CONTACT_SEEDS.length];
+    : hasRealContact
+      ? {
+          name: booking.contactPerson?.name ?? '',
+          email: booking.contactPerson?.email ?? '',
+          phone: booking.contactPerson?.phone ?? '',
+          memo: booking.contactPerson?.memo ?? '',
+        }
+      : CONTACT_SEEDS[id % CONTACT_SEEDS.length];
 
   // Virtual master invoice for pending bookings (no persisted Invoice ID yet).
   // Same injection path as Manage Invoices on Booking Detail.
@@ -1509,43 +1507,49 @@ export function BookingReviewPage({
                   {nonFlyingLD > 0 && ` ${nonFlyingLD} from Lounge Deluxe`}
                 </p>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-gray-50">
-                      <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">#</th>
-                      <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Section</th>
-                      <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Name</th>
-                      <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Age Group</th>
-                      <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Food allergies</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {nonFlyingGuestList.map((g, idx) => {
-                      const isPS = idx < nonFlyingPS;
-                      const allergies = ('foodAllergies' in g ? String((g as { foodAllergies?: string }).foodAllergies ?? '') : '').trim();
-                      return (
-                        <tr key={idx} className="hover:bg-gray-50">
-                          <td className="px-3 py-2.5 text-gray-500">{idx + 1}</td>
-                          <td className="px-3 py-2.5">
-                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isPS ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
-                              {isPS ? 'Premiere Suite' : 'Lounge Deluxe'}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5 font-medium">{g.title} {g.firstName} {g.lastName}</td>
-                          <td className="px-3 py-2.5 text-gray-600">{g.ageGroup}</td>
-                          <td
-                            className={`px-3 py-2.5 ${allergies ? 'text-red-700' : 'text-gray-400'}`}
-                            data-testid={`review-nfg-allergies:${idx}`}
-                          >
-                            {allergies || '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              {nonFlyingGuestList.length === 0 ? (
+                <div className="text-center py-8 text-gray-400 border-2 border-dashed rounded-lg">
+                  <p className="text-sm">No non-flying guest names provided yet.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-gray-50">
+                        <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">#</th>
+                        <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Section</th>
+                        <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Name</th>
+                        <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Age Group</th>
+                        <th className="text-left px-3 py-2 text-xs text-gray-500 font-medium">Food allergies</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {nonFlyingGuestList.map((g, idx) => {
+                        const isPS = idx < nonFlyingPS;
+                        const allergies = ('foodAllergies' in g ? String((g as { foodAllergies?: string }).foodAllergies ?? '') : '').trim();
+                        return (
+                          <tr key={idx} className="hover:bg-gray-50">
+                            <td className="px-3 py-2.5 text-gray-500">{idx + 1}</td>
+                            <td className="px-3 py-2.5">
+                              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${isPS ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                                {isPS ? 'Premiere Suite' : 'Lounge Deluxe'}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 font-medium">{g.title} {g.firstName} {g.lastName}</td>
+                            <td className="px-3 py-2.5 text-gray-600">{g.ageGroup}</td>
+                            <td
+                              className={`px-3 py-2.5 ${allergies ? 'text-red-700' : 'text-gray-400'}`}
+                              data-testid={`review-nfg-allergies:${idx}`}
+                            >
+                              {allergies || '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </Card>
           )}
 
