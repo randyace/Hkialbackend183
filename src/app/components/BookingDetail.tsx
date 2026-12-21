@@ -500,7 +500,7 @@ export interface BookingDetailFullProps extends BookingDetailProps {
   // Parent wrapper owns POST /bookings/{id}/send-invoice.
   onSendInvoice?: (opts?: { additional_email?: string; cc_contact?: boolean }) => Promise<unknown>;
   onDownloadPdf?: () => Promise<void>;
-  /** Manually send Booking Confirmation email (with admission entry QR code) when paymentStatus === 'Paid'. */
+  /** Manually send Booking Confirmation email (with admission entry QR code) for eligible Confirmed bookings. */
   onSendConfirmationEmail?: () => void | Promise<void>;
   isSendingConfirmationEmail?: boolean;
   // 2026-06-18 (round 6.2.48) — Movement Log (round-trip
@@ -665,6 +665,48 @@ export function resolveCancelBookingAction(
     return null;
   }
   return { label: 'Cancel Booking' };
+}
+
+export function canSendBookingConfirmationEmail(booking: {
+  status?: string | null;
+  paymentStatus?: string | null;
+  paymentMode?: string | null;
+  totalPrice?: number | null;
+  balanceDue?: number | null;
+  hasOpenEditChangeRequest?: boolean | null;
+  hasOpenChangeRequest?: boolean | null;
+}): boolean {
+  if (booking.status !== 'Confirmed') {
+    return false;
+  }
+  if (booking.hasOpenEditChangeRequest || booking.hasOpenChangeRequest) {
+    return false;
+  }
+  const paymentMode = String(booking.paymentMode ?? 'Upfront');
+  const paymentStatus = String(booking.paymentStatus ?? '');
+  if (
+    paymentMode === 'On-Credit'
+    || paymentMode === 'Monthly Invoice'
+    || paymentMode === 'OnCredit'
+    || paymentMode === 'MonthlyInvoice'
+  ) {
+    return paymentStatus !== 'Refunded';
+  }
+  if (
+    paymentStatus === 'Not Required'
+    || paymentStatus === 'NotRequired'
+    || (booking.totalPrice != null && Number(booking.totalPrice) <= 0.009 && paymentStatus !== 'Refunded')
+  ) {
+    return Number(booking.balanceDue ?? 0) <= 0.009;
+  }
+  if (
+    paymentStatus === 'Paid'
+    || paymentStatus === 'Partially Refunded'
+    || paymentStatus === 'PartiallyRefunded'
+  ) {
+    return Number(booking.balanceDue ?? 0) <= 0.009;
+  }
+  return false;
 }
 
 export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSendConfirmationEmail, isSendingConfirmationEmail = false, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
@@ -1668,7 +1710,7 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           testId: 'actions-manage-receipts',
         }]
       : []),
-    ...(booking.paymentStatus === 'Paid' && onSendConfirmationEmail
+    ...(canSendBookingConfirmationEmail(booking) && onSendConfirmationEmail
       ? [{
           key: 'send-confirmation-email',
           label: isSendingConfirmationEmail

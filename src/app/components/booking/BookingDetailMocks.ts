@@ -149,6 +149,7 @@ export interface Booking {
   amountCollected?: number | null;
   balanceDue?: number | null;
   hasOpenEditChangeRequest?: boolean;
+  hasOpenChangeRequest?: boolean;
   priceBreakdown?: Array<{
     key: string;
     label: string;
@@ -185,7 +186,7 @@ export interface Booking {
   }>;
   cutoffHours?: number;
   accountType?: 'Individual' | 'Corporate' | 'Agency';
-  paymentMode?: 'Upfront' | 'On-Credit';
+  paymentMode?: 'Upfront' | 'On-Credit' | 'Monthly Invoice';
   rejectionReason?: string;
   bookingType: 'Online' | 'Email/Call to HKIAL';
   bookedForAccountId?: number | null;
