@@ -2088,15 +2088,26 @@ export function CreateBooking({
     ?? [];
 
   // Payment mode default follows wrapper options (settlement / credit
-  // facility). Mock / standalone still defaults Agency to On-Credit.
+  // facility). Whenever the selected customer account changes (e.g. from
+  // pre-account null -> ACC-303995 On-Credit agency, or switching between
+  // customers), reset to `defaultPaymentMode` instead of preserving the
+  // pre-account 'Upfront' placeholder. Manual changes made AFTER selecting
+  // the account stay intact while `selectedAccountId` is unchanged.
+  const selectedAccountId = (selectedAccount as { id?: number | string | null } | null)?.id ?? null;
+  const prevSelectedAccountIdRef = useRef<number | string | null | undefined>(undefined);
   useEffect(() => {
+    const accountChanged = prevSelectedAccountIdRef.current !== selectedAccountId;
+    prevSelectedAccountIdRef.current = selectedAccountId;
+
     if (paymentModeOptionsProp && paymentModeOptionsProp.length > 0) {
       setPaymentMode((current) => {
-        if (current && paymentModeOptionsProp.includes(current)) return current;
+        if (!accountChanged && current && paymentModeOptionsProp.includes(current)) {
+          return current;
+        }
         if (defaultPaymentMode && paymentModeOptionsProp.includes(defaultPaymentMode)) {
           return defaultPaymentMode;
         }
-        return '';
+        return paymentModeOptionsProp[0] ?? '';
       });
       return;
     }
@@ -2107,7 +2118,7 @@ export function CreateBooking({
     if (isAgency && (selectedAgencyCode || selectedAccount?.travel_agency?.[0])) {
       setPaymentMode('On-Credit');
     }
-  }, [selectedAgencyCode, selectedAccount, accountType, paymentModeOptionsProp, defaultPaymentMode]);
+  }, [selectedAccountId, selectedAgencyCode, selectedAccount, accountType, paymentModeOptionsProp, defaultPaymentMode]);
 
   // ─── Passenger handlers ──────────────────────────────────────────────────────
   const updatePassenger = (idx: number, field: keyof PassengerDetail, value: string) =>
