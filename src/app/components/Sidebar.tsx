@@ -210,6 +210,7 @@ function getInitialOpenGroups(pathname: string): string[] {
     groups.push('lounge');
   }
   if (pathname.startsWith('/promo-codes'))  groups.push('promo');
+  if (pathname.startsWith('/payment-links')) groups.push('payment-links');
   if (pathname.startsWith('/reports') || pathname.startsWith('/admin/reports')) groups.push('reports');
   if (
     pathname.startsWith('/system-users') ||
