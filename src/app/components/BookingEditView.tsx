@@ -85,6 +85,7 @@ export type EditBookingChannel = 'Online' | 'Email/Call to HKIAL';
 // line 96-99 exports.
 export type BookingStatusValue =
   | 'Pending for Review' | 'Pending for Approval' | 'Approved' | 'Confirmed'
+  | 'Checked In' | 'Completed'
   | 'Rejected' | 'Cancelled' | 'No-show' | 'Incomplete (No-show)';
 export type PaymentStatusValue =
   | 'Not Required' | 'Pending' | 'Payment Link Sent' | 'Paid' | 'Overdue' | 'Refunded';

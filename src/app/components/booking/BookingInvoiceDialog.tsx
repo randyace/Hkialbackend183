@@ -922,7 +922,10 @@ export function BookingInvoiceDialog({
             re-send after an edited booking is re-approved (fresh
             invoice snapshot for the new total). */}
           {isInvoice &&
-           (booking.status === 'Approved' || booking.status === 'Confirmed') &&
+           (booking.status === 'Approved'
+             || booking.status === 'Confirmed'
+             || booking.status === 'Checked In'
+             || booking.status === 'Completed') &&
            booking.paymentStatus !== 'Paid' &&
            booking.paymentStatus !== 'Refunded' && (
             <div className="pt-4 border-t">

@@ -174,6 +174,7 @@ export interface StaffAssignmentPayload {
 
 export type BookingStatusValue =
   | 'Pending for Review' | 'Pending for Approval' | 'Approved' | 'Confirmed'
+  | 'Checked In' | 'Completed'
   | 'Rejected' | 'Cancelled' | 'No-show' | 'Incomplete (No-show)';
 export type PaymentStatusValue =
   | 'Not Required' | 'Pending' | 'Invoice Sent' | 'Payment Link Sent' | 'Paid' | 'Overdue' | 'Refunded';
@@ -2651,6 +2652,8 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
       'Pending for Approval': 'bg-blue-100 text-blue-800 border border-blue-200',
       'Approved': 'bg-green-100 text-green-800 border border-green-200',
       'Confirmed': 'bg-green-100 text-green-800 border border-green-200',
+      'Checked In': 'bg-indigo-100 text-indigo-800 border border-indigo-200',
+      'Completed': 'bg-emerald-100 text-emerald-800 border border-emerald-200',
       'Rejected': 'bg-red-100 text-red-800 border border-red-200',
       'Cancelled': 'bg-gray-100 text-gray-800 border border-gray-200',
       'No-show': 'bg-orange-100 text-orange-800 border border-orange-200',
@@ -5667,6 +5670,8 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 <option value="Pending for Approval">Pending for Approval</option>
                 <option value="Approved">Approved</option>
                 <option value="Confirmed">Confirmed</option>
+                <option value="Checked In">Checked In</option>
+                <option value="Completed">Completed</option>
                 <option value="Rejected">Rejected</option>
                 <option
                   value="Cancelled"

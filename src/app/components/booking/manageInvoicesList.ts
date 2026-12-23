@@ -8,11 +8,20 @@ import {
 /** Stable React key / testid for the synthetic master booking invoice. */
 export const VIRTUAL_MAIN_INVOICE_KEY = 'virtual-main-invoice';
 
+/** Stable React key for a synthetic prior-paid receipt on legacy zero-invoice bookings. */
+export const VIRTUAL_PRIOR_PAID_INVOICE_KEY = 'virtual-prior-paid-invoice';
+
 /** Sentinel numeric id — never collides with auto-increment DB ids. */
 export const VIRTUAL_MAIN_INVOICE_ID = -1;
 
+/** Sentinel numeric id for a synthetic prior-paid receipt when 0 DB invoice rows exist. */
+export const VIRTUAL_PRIOR_PAID_INVOICE_ID = -2;
+
 export function invoiceRowKey(entry: InvoiceHistoryEntry): string {
-  return entry.isVirtual ? VIRTUAL_MAIN_INVOICE_KEY : String(entry.id);
+  if (!entry.isVirtual) return String(entry.id);
+  return entry.id === VIRTUAL_PRIOR_PAID_INVOICE_ID
+    ? VIRTUAL_PRIOR_PAID_INVOICE_KEY
+    : VIRTUAL_MAIN_INVOICE_KEY;
 }
 
 export function isBookingFeeInvoice(entry: InvoiceHistoryEntry): boolean {
@@ -170,6 +179,72 @@ export function buildManageInvoicesList(
     return [balanceVirtual, ...rows];
   }
 
+  // Legacy zero-invoice bookings (`D-20260915-22942` class) that already collected
+  // an earlier payment (`effectiveCollected > 0`) and now carry an additional unpaid
+  // balance (`remainingDue > 0`): NEVER overwrite the prior paid receipt into a single
+  // `Unpaid $10,000` row! Preserve a `Paid` receipt row for `effectiveCollected` AND
+  // (once any open Edit CR is approved) prepend a separate `Pending` Balance Due row
+  // for `remainingDue` (`Less: Previously Paid`).
+  if (effectiveCollected > 0.009 && remainingDue > 0.009) {
+    const priorPaidVirtual: InvoiceHistoryEntry = {
+      id: VIRTUAL_PRIOR_PAID_INVOICE_ID,
+      invoiceNo: 'Booking Fee (Paid Receipt)',
+      invoiceType: 'booking',
+      status: 'Paid',
+      totalAmount: effectiveCollected,
+      subtotal: effectiveCollected,
+      discountAmount: 0,
+      priceBreakdown: [
+        {
+          key: 'prior_paid_baseline',
+          label: 'Booking Fee (Previously Paid)',
+          qty: 1,
+          unit_price: effectiveCollected,
+          subtotal: effectiveCollected,
+        },
+      ],
+      sentAt: null,
+      createdAt: null,
+      posOrderId: null,
+      isVirtual: true,
+    };
+
+    if (Boolean(master.hasOpenEditChangeRequest)) {
+      return [priorPaidVirtual, ...rows];
+    }
+
+    const baseLines = appendComplimentaryGuestInvoiceLines(
+      Array.isArray(master.priceBreakdown) ? master.priceBreakdown : [],
+      master.complimentaryGuests,
+    ).filter((line) => String(line.key ?? '') !== 'previous_payment_deduction');
+
+    const balanceVirtual: InvoiceHistoryEntry = {
+      id: VIRTUAL_MAIN_INVOICE_ID,
+      invoiceNo: 'Booking Fee (Balance Due)',
+      invoiceType: 'booking',
+      status: 'Pending',
+      totalAmount: remainingDue,
+      subtotal: baseTotal,
+      discountAmount: 0,
+      priceBreakdown: [
+        ...baseLines,
+        {
+          key: 'previous_payment_deduction',
+          label: 'Less: Previously Paid',
+          qty: 1,
+          unit_price: -effectiveCollected,
+          subtotal: -effectiveCollected,
+        },
+      ],
+      sentAt: null,
+      createdAt: null,
+      posOrderId: null,
+      isVirtual: true,
+    };
+
+    return [balanceVirtual, priorPaidVirtual, ...rows];
+  }
+
   const bookingLooksPaid = master.paymentStatus === 'Paid'
     || master.paymentStatus === 'PaymentLinkPaid';
   const paid = bookingLooksPaid && !hasUnpaidPersistedInvoice(rows) && remainingDue <= 0.009;
@@ -205,7 +280,13 @@ export function filterPaidReceipts(entries: InvoiceHistoryEntry[]): InvoiceHisto
   return (entries ?? []).filter(isPaidReceipt);
 }
 
-const APPROVED_STATUSES = new Set(['Approved', 'Confirmed']);
+const APPROVED_STATUSES = new Set([
+  'Approved',
+  'Confirmed',
+  'Checked In',
+  'CheckedIn',
+  'Completed',
+]);
 const BLOCKED_PAYMENT_STATUSES = new Set([
   'Paid',
   'Refunded',
@@ -227,11 +308,12 @@ export interface VirtualInvoiceSendContext {
  * Blocked while an edit Change Request is pending staff/supervisor review.
  */
 export function canIssueVirtualBookingInvoice(
-  entry: Pick<InvoiceHistoryEntry, 'isVirtual' | 'invoiceType' | 'totalAmount'>,
+  entry: Pick<InvoiceHistoryEntry, 'id' | 'isVirtual' | 'invoiceType' | 'totalAmount' | 'status'>,
   context: VirtualInvoiceSendContext = {},
 ): boolean {
   if (context.mode === 'receipt') return false;
   if (!entry.isVirtual) return false;
+  if (entry.id === VIRTUAL_PRIOR_PAID_INVOICE_ID || entry.status === 'Paid') return false;
   if (entry.invoiceType === 'pos_fnb') return false;
   if (context.hasOpenEditChangeRequest) return false;
   if (!Number.isFinite(entry.totalAmount) || entry.totalAmount <= 0.009) return false;
@@ -245,7 +327,7 @@ export function canIssueVirtualBookingInvoice(
 }
 
 export function virtualInvoiceSendTooltip(
-  entry: Pick<InvoiceHistoryEntry, 'isVirtual' | 'invoiceType' | 'totalAmount'>,
+  entry: Pick<InvoiceHistoryEntry, 'id' | 'isVirtual' | 'invoiceType' | 'totalAmount' | 'status'>,
   context: VirtualInvoiceSendContext = {},
 ): string {
   if (canIssueVirtualBookingInvoice(entry, context)) {
