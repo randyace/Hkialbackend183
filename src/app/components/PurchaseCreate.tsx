@@ -460,9 +460,11 @@ export function PurchaseCreate({
 
     if (selectedProduct === 'membership' && selectedPackage) {
       if (selectedPackage.kind === 'grading') {
-        expiry.setDate(expiry.getDate() + selectedPackage.durationDays);
+        // Both start_date and end_date are inclusive calendar days (e.g. 2026-12-23 + 365 days -> 2027-12-22).
+        expiry.setDate(expiry.getDate() + Math.max(0, selectedPackage.durationDays - 1));
       } else {
         expiry.setMonth(expiry.getMonth() + selectedPackage.validityMonths);
+        expiry.setDate(expiry.getDate() - 1);
       }
       const expiryDate = localDateStr(expiry);
       
