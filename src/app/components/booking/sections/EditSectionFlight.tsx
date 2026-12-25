@@ -399,6 +399,7 @@ export function EditSectionFlight({
             <SelectTrigger><SelectValue placeholder="Select class…" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="Economy Class">Economy Class</SelectItem>
+              <SelectItem value="Premium Economy Class">Premium Economy Class</SelectItem>
               <SelectItem value="Business Class">Business Class</SelectItem>
               <SelectItem value="First Class">First Class</SelectItem>
             </SelectContent>
@@ -477,6 +478,7 @@ export function EditSectionFlight({
                 <SelectTrigger className={leg2ClassError ? INPUT_ERROR_CLS : undefined}><SelectValue placeholder="Select class…" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Economy Class">Economy Class</SelectItem>
+                  <SelectItem value="Premium Economy Class">Premium Economy Class</SelectItem>
                   <SelectItem value="Business Class">Business Class</SelectItem>
                   <SelectItem value="First Class">First Class</SelectItem>
                 </SelectContent>

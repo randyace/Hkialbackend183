@@ -89,7 +89,17 @@ interface Booking {
     | 'Cancelled'
     | 'No-show'
     | 'Incomplete (No-show)';
-  paymentStatus: 'Not Required' | 'Pending' | 'Payment Link Sent' | 'Paid' | 'Overdue' | 'Refunded';
+  paymentStatus:
+    | 'Not Required'
+    | 'Pending'
+    | 'Invoice Sent'
+    | 'Payment Link Sent'
+    | 'Payment Failed'
+    | 'Paid'
+    | 'Overdue'
+    | 'Refunded'
+    | 'Partially Refunded'
+    | 'Non Paid';
   services: string[];
   amount: string | 'Pending Calculation' | 'Re-calculation' | 'Manual Adjustment';
   numberOfGuests?: number;
@@ -101,7 +111,7 @@ interface Booking {
   hasShopping?: boolean;
   cutoffHours?: number;
   accountType?: 'Individual' | 'Corporate' | 'Agency';
-  paymentMode?: 'Upfront' | 'On-Credit';
+  paymentMode?: 'Upfront' | 'On-Credit' | 'Monthly Invoice';
   rejectionReason?: string;
   bookingType: 'Online' | 'Email/Call to HKIAL';
   // Travel Agency discount fields
@@ -565,10 +575,14 @@ export function BookingManagement({
     const colors: Record<string, string> = {
       'Not Required': 'bg-gray-100 text-gray-600',
       'Pending': 'bg-yellow-100 text-yellow-700',
+      'Invoice Sent': 'bg-amber-100 text-amber-800',
       'Payment Link Sent': 'bg-blue-100 text-blue-700',
+      'Payment Failed': 'bg-red-100 text-red-700',
       'Paid': 'bg-green-100 text-green-700',
       'Overdue': 'bg-red-100 text-red-700',
       'Refunded': 'bg-purple-100 text-purple-700',
+      'Partially Refunded': 'bg-purple-100 text-purple-700',
+      'Non Paid': 'bg-orange-100 text-orange-800',
     };
     return colors[status] || 'bg-gray-100 text-gray-700';
   };
@@ -895,10 +909,14 @@ export function BookingManagement({
                 <SelectItem value="all">All Payment Status</SelectItem>
                 <SelectItem value="Not Required">Not Required</SelectItem>
                 <SelectItem value="Pending">Pending</SelectItem>
+                <SelectItem value="Invoice Sent">Invoice Sent</SelectItem>
                 <SelectItem value="Payment Link Sent">Payment Link Sent</SelectItem>
+                <SelectItem value="Payment Failed">Payment Failed</SelectItem>
                 <SelectItem value="Paid">Paid</SelectItem>
                 <SelectItem value="Overdue">Overdue</SelectItem>
                 <SelectItem value="Refunded">Refunded</SelectItem>
+                <SelectItem value="Partially Refunded">Partially Refunded</SelectItem>
+                <SelectItem value="Non Paid">Non Paid</SelectItem>
               </SelectContent>
             </Select>
             <Select value={refundStatusFilter} onValueChange={setRefundStatusFilter}>

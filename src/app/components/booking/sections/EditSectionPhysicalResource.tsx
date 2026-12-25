@@ -28,7 +28,8 @@
  * line 1237-1294. Now extracted.
  */
 
-import { Building2 } from 'lucide-react';
+import { Building2, Loader2, Save } from 'lucide-react';
+import { Button } from '../../ui/button';
 import { Card } from '../../ui/card';
 import { Checkbox } from '../../ui/checkbox';
 import type { BookingFormData, EditSuiteOption } from '../BookingEditView';
@@ -37,12 +38,19 @@ export interface EditSectionPhysicalResourceProps {
   formData: BookingFormData;
   onFormChange: (patch: Partial<BookingFormData>) => void;
   suiteOptions: EditSuiteOption[];
+  /** Dedicated internal ops action: persists suite/lounge table assignments immediately without opening an Edit Request or emailing the guest. */
+  onSaveAssignment?: () => Promise<void>;
+  isSavingAssignment?: boolean;
+  isAssignmentDirty?: boolean;
 }
 
 export function EditSectionPhysicalResource({
   formData,
   onFormChange,
   suiteOptions,
+  onSaveAssignment,
+  isSavingAssignment = false,
+  isAssignmentDirty,
 }: EditSectionPhysicalResourceProps) {
   const assignedSuiteIds = new Set(formData.assignedSuiteIds ?? []);
   const assignedLoungeIds = new Set(formData.assignedLoungeIds ?? []);
@@ -71,14 +79,40 @@ export function EditSectionPhysicalResource({
   };
 
   return (
-    <Card className="p-5">
-      <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-2 flex items-center gap-2">
-        <Building2 className="w-4 h-4" /> Physical Resources
-      </h3>
-      <p className="text-xs text-gray-500 mb-4">
-        Select at least one suite OR lounge. Pricing is routed to the matching product
-        (Premiere Suite if any suite is picked, Lounge Deluxe otherwise).
-      </p>
+    <Card className="p-5" data-testid="edit-section-physical-resource">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
+        <div>
+          <h3 className="text-sm uppercase tracking-wide text-gray-500 mb-1 flex items-center gap-2">
+            <Building2 className="w-4 h-4" /> Physical Resources
+          </h3>
+          <p className="text-xs text-gray-500">
+            Select at least one suite OR lounge. Internal room / table assignment saves immediately without triggering an Edit Request or emailing the guest.
+          </p>
+        </div>
+        {onSaveAssignment && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              void onSaveAssignment();
+            }}
+            disabled={isSavingAssignment || isAssignmentDirty === false}
+            data-testid="save-physical-resource-assignment"
+            className="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isSavingAssignment ? (
+              <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5 mr-1.5" />
+            )}
+            {isSavingAssignment
+              ? 'Saving Assignment…'
+              : isAssignmentDirty === false
+                ? 'Assignment Saved'
+                : 'Save Assignment'}
+          </Button>
+        )}
+      </div>
 
       {/* Premiere Suites — round 6.2.74 cap = numPremiereSuites */}
       <div className="mb-4">

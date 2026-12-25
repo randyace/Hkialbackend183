@@ -177,7 +177,16 @@ export type BookingStatusValue =
   | 'Checked In' | 'Completed'
   | 'Rejected' | 'Cancelled' | 'No-show' | 'Incomplete (No-show)';
 export type PaymentStatusValue =
-  | 'Not Required' | 'Pending' | 'Invoice Sent' | 'Payment Link Sent' | 'Paid' | 'Overdue' | 'Refunded';
+  | 'Not Required'
+  | 'Pending'
+  | 'Invoice Sent'
+  | 'Payment Link Sent'
+  | 'Payment Failed'
+  | 'Paid'
+  | 'Overdue'
+  | 'Refunded'
+  | 'Partially Refunded'
+  | 'Non Paid';
 
 export interface UpdateStatusPayload {
   status: BookingStatusValue;
@@ -389,6 +398,10 @@ export interface BookingDetailFullProps extends BookingDetailProps {
   /** Save suite / lounge table + date + time slot (Confirmed+Paid only). */
   onSaveAssignment?: (payload: SuiteAssignmentPayload) => Promise<void>;
   isSavingAssignment?: boolean;
+  /** Dedicated internal save for Physical Resources (suite / lounge table IDs only — no Edit CR, no customer email). */
+  onSavePhysicalResourceAssignment?: () => Promise<void>;
+  isSavingPhysicalResourceAssignment?: boolean;
+  isPhysicalResourceAssignmentDirty?: boolean;
   /** Save in-charge staff checkboxes (Confirmed+Paid only). */
   onSaveStaffAssignment?: (payload: StaffAssignmentPayload) => Promise<void>;
   isSavingStaffAssignment?: boolean;
@@ -710,7 +723,7 @@ export function canSendBookingConfirmationEmail(booking: {
   return false;
 }
 
-export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSendConfirmationEmail, isSendingConfirmationEmail = false, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
+export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingProp, onBack, onApprove, isLoading = false, allergenCatalogSuggestions = [], onOpenFullEditor, livePreviewTotal = null, livePreviewBreakdown = [], regionCodes: regionCodesProp, customerProfile = null, membershipControls, onSaveGuestDetails, isSavingGuestDetails = false, onSaveAssignment, isSavingAssignment = false, onSavePhysicalResourceAssignment, isSavingPhysicalResourceAssignment = false, isPhysicalResourceAssignmentDirty, onSaveStaffAssignment, isSavingStaffAssignment = false, onSavePassengerDetails, isSavingPassengerDetails = false, onSaveNonFlyingGuestDetails, isSavingNonFlyingGuestDetails = false, onUpdateStatus, isUpdatingStatus = false, onReactivateCancelled, isReactivatingCancelled = false, onProcessRefund, isProcessingRefund = false, onSendPaymentLink, onInvoiceSent, onSendInvoice, onSendConfirmationEmail, isSendingConfirmationEmail = false, onSaveBillingDetails, apiBaseUrl, authToken, pendingSuggestions = [], onRunIdentityCheck, isRunningIdentityCheck = false, identityGuestId = null, onMergeComplete, movements = [], onOpenAddMovement, onEditMovement, onAddMovement, onDeleteMovement, isAddingMovement = false, isDeletingMovement = false, formData, priceOverrideReason: priceOverrideReasonProp, isEditDirty, onFormChange, onSaveAllChanges, isSavingAllChanges = false, staffOptions = [], suiteOptions = [], promoCodeOptions = [], onAddPromoByCode, numPremiereSuitesOverride, vipPassengersInPremiereSuiteOverride, nonFlyingGuestsInPremiereSuiteOverride, vipPassengersInLoungeDeluxeOverride, nonFlyingGuestsInLoungeDeluxeOverride, passengersOverride, nonFlyingGuestsOverride, onGuestCountChange, onPassengersChange, onNonFlyingGuestsChange, hasGuestErrors = false, incompleteVipInfoCount = 0,   bookableItemPrices, catalogAddonOptions, afterCardsSlot, // 2026-06-30 — forward `showTransit` to <EditSectionFlight>; default true (backward-compat)
  showTransit = true, // 2026-08-19 — round 6.2.169 task 8 (Cirium flight poll). figma-ui consumes the 4 flight-change props from the wrapper.
  pendingChanges = [], onRefreshFlight, onResolvePendingChange, refreshing = false, flightLastCheckedLabel = null, fieldErrors, scheduleLocked = false, onUnlockSchedule, originalVisitDate, originalVisitTime, readOnly = false, canManageInvoices = true, canSendInvoiceActions = true, canViewMovementLog = true, canViewCustomerProfile = true }: BookingDetailFullProps) {
   const auth = useAuthContextOptional();
@@ -3474,6 +3487,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
           formData={formData}
           onFormChange={effectiveOnFormChange}
           suiteOptions={suiteOptions}
+          onSaveAssignment={readOnly ? undefined : onSavePhysicalResourceAssignment}
+          isSavingAssignment={isSavingPhysicalResourceAssignment}
+          isAssignmentDirty={isPhysicalResourceAssignmentDirty}
         />
       )}
 
@@ -5693,9 +5709,12 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 <option value="Pending">Pending</option>
                 <option value="Invoice Sent">Invoice Sent</option>
                 <option value="Payment Link Sent">Payment Link Sent</option>
+                <option value="Payment Failed">Payment Failed</option>
                 <option value="Paid">Paid</option>
                 <option value="Overdue">Overdue</option>
                 <option value="Refunded">Refunded</option>
+                <option value="Partially Refunded">Partially Refunded</option>
+                <option value="Non Paid">Non Paid</option>
               </select>
             </div>
             <div className="col-span-2">

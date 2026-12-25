@@ -88,7 +88,16 @@ export type BookingStatusValue =
   | 'Checked In' | 'Completed'
   | 'Rejected' | 'Cancelled' | 'No-show' | 'Incomplete (No-show)';
 export type PaymentStatusValue =
-  | 'Not Required' | 'Pending' | 'Payment Link Sent' | 'Paid' | 'Overdue' | 'Refunded';
+  | 'Not Required'
+  | 'Pending'
+  | 'Invoice Sent'
+  | 'Payment Link Sent'
+  | 'Payment Failed'
+  | 'Paid'
+  | 'Overdue'
+  | 'Refunded'
+  | 'Partially Refunded'
+  | 'Non Paid';
 
 /** Canonical age labels only (Sky 2026-06-10). Legacy wire values are
  *  accepted as string at runtime after mapPassengerAgeGroup normalises
