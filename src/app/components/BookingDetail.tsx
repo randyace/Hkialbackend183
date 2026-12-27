@@ -2723,9 +2723,9 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
 
       {/* 2. Header — sticky so Save stays on screen (sky/unify-create-edit-ux) */}
       <div className="sticky top-0 z-20 -mx-6 px-6 py-3 bg-white/95 border-b border-gray-200 flex items-center justify-between">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <h1>Booking Details - {booking.bookingNo}</h1>
+            <h1 className="whitespace-nowrap">Booking Details - {booking.bookingNo}</h1>
             {booking.isAdHoc && (
               <Badge className="bg-amber-100 text-amber-800 border border-amber-200">
                 <AlertCircle className="w-3 h-3 mr-1" />
@@ -2785,18 +2785,20 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                 </Badge>
               ));
             })()}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-gray-600">View and manage booking information</p>
             {(booking.refundStatus === 'pending_amount' || booking.refundStatus === 'due') && (
               <span
                 data-testid="booking-header-pending-refund"
-                className="ml-3 px-2 py-1 bg-red-100 text-red-600 font-bold text-xs rounded border border-red-200"
+                className="px-2 py-0.5 bg-red-100 text-red-600 font-bold text-xs rounded border border-red-200 whitespace-nowrap"
               >
                 Action Required: Pending Refund
               </span>
             )}
           </div>
-          <p className="text-gray-600">View and manage booking information</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
           {canManageInvoices && (
             <Button
               variant="outline"
