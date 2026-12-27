@@ -33,7 +33,7 @@ import {
 import { upsertCatalogSelection } from '../../../../../lib/addons/bookingAddonCatalog';
 import { hktTodayYmd } from '../../../../../lib/hktDate';
 import { Input } from './ui/input';
-import { StringDatePicker, StringDateTimePicker } from '../../../../ui/CustomDatePicker';
+import { StringDatePicker, StringDateTimePicker, StringTimePicker } from '../../../../ui/CustomDatePicker';
 import { Checkbox } from './ui/checkbox';
 import {
   Select,
@@ -4430,15 +4430,18 @@ export function CreateBooking({
                               </button>
                               {flightType !== 'Arrival' && (
                               <div>
-                                <label className="text-xs text-purple-800 block mb-1">Pick-up Time *</label>
+                                <label htmlFor="create-limo-pickup-time" className="text-xs text-purple-800 block mb-1">Pick-up Time *</label>
                                 <div className="relative w-full md:w-56">
-                                  <Clock className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
-                                  <input
-                                    type="time"
+                                  <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none z-10" />
+                                  <StringTimePicker
+                                    id="create-limo-pickup-time"
+                                    name="limousinePickupTime"
+                                    data-testid="create-limo-pickup-time"
                                     value={limousinePickupTime}
-                                    onChange={(e) => setLimousinePickupTime(e.target.value)}
+                                    onChange={setLimousinePickupTime}
                                     required
-                                    className="w-full pl-8 pr-3 py-1.5 border rounded text-sm bg-white"
+                                    isClearable={false}
+                                    className="pl-8 pr-3 py-1.5 rounded"
                                   />
                                 </div>
                               </div>

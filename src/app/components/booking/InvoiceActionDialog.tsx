@@ -1251,12 +1251,12 @@ export function InvoiceActionDialog({
                   return (
                     <li
                       key={rowKey}
-                      className="rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm"
+                      className="rounded-lg border border-gray-200 bg-white px-4 py-3.5 shadow-sm"
                       data-testid={`invoice-action-row-${rowKey}`}
                     >
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <p className={`font-semibold text-gray-900 text-sm ${entry.isVirtual ? '' : 'font-mono'}`}>
                               {entry.invoiceNo}
                             </p>
@@ -1272,7 +1272,7 @@ export function InvoiceActionDialog({
                               </Badge>
                             ) : null}
                           </div>
-                          <p className="text-sm font-medium text-gray-800">
+                          <p className="text-base font-semibold text-gray-900">
                             {entry.totalAmount > 0
                               ? `HK$${entry.totalAmount.toLocaleString(undefined, {
                                   minimumFractionDigits: 0,
@@ -1281,7 +1281,7 @@ export function InvoiceActionDialog({
                               : 'Complimentary'}
                           </p>
                         </div>
-                        <div className="flex flex-col gap-2 sm:items-end">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:justify-end shrink-0">
                           <div
                             className="flex flex-wrap items-center gap-1.5"
                             data-testid={`invoice-action-doc-group-${rowKey}`}
@@ -1335,89 +1335,11 @@ export function InvoiceActionDialog({
                               Excel
                             </Button>
                           </div>
-                          {canSendInvoiceActions && (
+                          {canSendInvoiceActions && !showLinkActions && (
                             <div
-                              className="flex flex-wrap items-center gap-1.5"
+                              className="inline-flex items-center"
                               data-testid={`invoice-action-pay-group-${rowKey}`}
                             >
-                              {showLinkActions ? (
-                                <>
-                                  {activeLink && !entry.isVirtual ? (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={rowBusy}
-                                      onClick={() => openRevokePaymentLinkDialog(entry)}
-                                      data-testid={`invoice-action-revoke-link-${rowKey}`}
-                                      title={entry.invoiceType === 'pos_fnb'
-                                        ? 'Expire Adyen link and void this F&B invoice'
-                                        : 'Expire Adyen link (invoice stays unpaid)'}
-                                      className="border-red-200 text-red-700 hover:bg-red-50"
-                                    >
-                                      {revokeLinkBusy ? (
-                                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                                      ) : (
-                                        <XOctagon className="w-4 h-4 mr-1.5" />
-                                      )}
-                                      Revoke Link
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      disabled={generateDisabled}
-                                      onClick={() => void generatePaymentLink(entry)}
-                                      data-testid={`invoice-action-generate-link-${rowKey}`}
-                                      title={generateBlocked ?? (isDraftRow(entry)
-                                        ? 'Create invoice and generate payment link (no email)'
-                                        : 'Generate Adyen payment link for this invoice')}
-                                      className="border-amber-200 text-amber-900 hover:bg-amber-50"
-                                    >
-                                      {generateLinkBusy ? (
-                                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                                      ) : (
-                                        <Link2 className="w-4 h-4 mr-1.5" />
-                                      )}
-                                      Generate Link
-                                    </Button>
-                                  )}
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={rowBusy || !canCopyPaymentLink}
-                                    onClick={() => void copyPaymentLink(entry)}
-                                    data-testid={`invoice-action-copy-link-${rowKey}`}
-                                    title={canCopyPaymentLink
-                                      ? 'Copy existing payment link'
-                                      : 'Generate a payment link first'}
-                                    className="border-amber-200 text-amber-900 hover:bg-amber-50"
-                                  >
-                                    <Copy className="w-4 h-4 mr-1.5" />
-                                    Copy Link
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={rowBusy || !canCopyPaymentLink}
-                                    onClick={() => {
-                                      setQrPaymentUrl(copyUrl);
-                                      setIsQrModalOpen(true);
-                                    }}
-                                    data-testid={`invoice-action-show-qr-${rowKey}`}
-                                    title={canCopyPaymentLink
-                                      ? 'Show QR code for face-to-face payment'
-                                      : 'Generate a payment link first'}
-                                    className="border-amber-200 text-amber-900 hover:bg-amber-50"
-                                  >
-                                    <QrCode className="w-4 h-4 mr-1.5" />
-                                    Show QR Code
-                                  </Button>
-                                </>
-                              ) : null}
                               <Button
                                 type="button"
                                 variant={issuing ? 'default' : 'outline'}
@@ -1441,6 +1363,108 @@ export function InvoiceActionDialog({
                           )}
                         </div>
                       </div>
+                      {canSendInvoiceActions && showLinkActions && (
+                        <div
+                          className="mt-3 pt-2.5 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2"
+                          data-testid={`invoice-action-pay-group-${rowKey}`}
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {activeLink && !entry.isVirtual ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={rowBusy}
+                                onClick={() => openRevokePaymentLinkDialog(entry)}
+                                data-testid={`invoice-action-revoke-link-${rowKey}`}
+                                title={entry.invoiceType === 'pos_fnb'
+                                  ? 'Expire Adyen link and void this F&B invoice'
+                                  : 'Expire Adyen link (invoice stays unpaid)'}
+                                className="border-red-200 text-red-700 hover:bg-red-50"
+                              >
+                                {revokeLinkBusy ? (
+                                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                ) : (
+                                  <XOctagon className="w-4 h-4 mr-1.5" />
+                                )}
+                                Revoke Link
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={generateDisabled}
+                                onClick={() => void generatePaymentLink(entry)}
+                                data-testid={`invoice-action-generate-link-${rowKey}`}
+                                title={generateBlocked ?? (isDraftRow(entry)
+                                  ? 'Create invoice and generate payment link (no email)'
+                                  : 'Generate Adyen payment link for this invoice')}
+                                className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                              >
+                                {generateLinkBusy ? (
+                                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                                ) : (
+                                  <Link2 className="w-4 h-4 mr-1.5" />
+                                )}
+                                Generate Link
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={rowBusy || !canCopyPaymentLink}
+                              onClick={() => void copyPaymentLink(entry)}
+                              data-testid={`invoice-action-copy-link-${rowKey}`}
+                              title={canCopyPaymentLink
+                                ? 'Copy existing payment link'
+                                : 'Generate a payment link first'}
+                              className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                            >
+                              <Copy className="w-4 h-4 mr-1.5" />
+                              Copy Link
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={rowBusy || !canCopyPaymentLink}
+                              onClick={() => {
+                                setQrPaymentUrl(copyUrl);
+                                setIsQrModalOpen(true);
+                              }}
+                              data-testid={`invoice-action-show-qr-${rowKey}`}
+                              title={canCopyPaymentLink
+                                ? 'Show QR code for face-to-face payment'
+                                : 'Generate a payment link first'}
+                              className="border-amber-200 text-amber-900 hover:bg-amber-50"
+                            >
+                              <QrCode className="w-4 h-4 mr-1.5" />
+                              Show QR Code
+                            </Button>
+                          </div>
+                          <Button
+                            type="button"
+                            variant={issuing ? 'default' : 'outline'}
+                            size="sm"
+                            disabled={sendDisabled}
+                            onClick={() => void sendToCustomer(entry)}
+                            data-testid={`invoice-action-send-${rowKey}`}
+                            title={sendTitle(entry)}
+                            className={`ml-auto ${issuing
+                              ? 'bg-green-600 hover:bg-green-700 text-white'
+                              : 'border-blue-200 text-blue-800 hover:bg-blue-50'}`}
+                          >
+                            {sendBusy ? (
+                              <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                            ) : (
+                              <Mail className="w-4 h-4 mr-1.5" />
+                            )}
+                            {issuing ? 'Send Invoice & Payment Link' : 'Send'}
+                          </Button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}

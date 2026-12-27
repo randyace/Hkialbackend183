@@ -7,6 +7,7 @@ import { sanitizeEnglishName } from '../../../../../utils/englishName';
 import { useAuthContextOptional } from '../../../../../providers/AuthProvider';
 import { hasPermission } from '../../../../../lib/permissions';
 import { InvoiceActionDialog, type InvoiceActionModalMode } from './booking/InvoiceActionDialog';
+import { StringTimePicker } from '../../../../ui/CustomDatePicker';
 import {
   buildManageInvoicesList,
   filterPaidReceipts,
@@ -4504,20 +4505,22 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                                   </button>
                                   {!isArrival && (
                                     <div>
-                                      <label className="text-xs text-purple-800 block mb-1">Pick-up Time</label>
+                                      <label htmlFor={`detail-limo-pickup-time-${lineIdx}`} className="text-xs text-purple-800 block mb-1">Pick-up Time</label>
                                       <div className="relative w-full md:w-56">
-                                        <Clock className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
-                                        <input
-                                          type="time"
+                                        <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none z-10" />
+                                        <StringTimePicker
+                                          id={`detail-limo-pickup-time-${lineIdx}`}
+                                          name={`limoPickupTime-${lineIdx}`}
+                                          data-testid={`detail-limo-pickup-time-${lineIdx}`}
                                           value={limoPickupTime}
-                                          onChange={(e) => {
+                                          onChange={(nextTime) => {
                                             patchLines(displayLines.map((l, i) => (
                                               i === lineIdx
-                                                ? { ...l, pickupTime: e.target.value }
+                                                ? { ...l, pickupTime: nextTime }
                                                 : l
                                             )));
                                           }}
-                                          className="w-full pl-8 pr-3 py-1.5 border rounded text-sm"
+                                          className="pl-8 pr-7 py-1.5 rounded"
                                         />
                                       </div>
                                     </div>
@@ -5488,14 +5491,16 @@ export function BookingDetail({ bookingId = MOCK_BOOKING_ID, booking: bookingPro
                     </button>
                     {(formData?.flightType ?? booking.flightType) !== 'Arrival' && (
                     <div className="mt-3">
-                      <label className="text-xs text-blue-800 block mb-1">Pick-up Time</label>
+                      <label htmlFor="detail-add-limo-pickup-time" className="text-xs text-blue-800 block mb-1">Pick-up Time</label>
                       <div className="relative w-full md:w-56">
-                        <Clock className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
-                        <input
-                          type="time"
+                        <Clock className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none z-10" />
+                        <StringTimePicker
+                          id="detail-add-limo-pickup-time"
+                          name="limoPickupTimeDraft"
+                          data-testid="detail-add-limo-pickup-time"
                           value={limoPickupTimeDraft}
-                          onChange={(e) => setLimoPickupTimeDraft(e.target.value)}
-                          className="w-full pl-8 pr-3 py-1.5 border rounded text-sm bg-white"
+                          onChange={setLimoPickupTimeDraft}
+                          className="pl-8 pr-7 py-1.5 rounded"
                         />
                       </div>
                     </div>
