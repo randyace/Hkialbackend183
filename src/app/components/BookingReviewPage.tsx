@@ -80,6 +80,12 @@ interface PendingBooking {
   finalAmountValue?: number;
   /** Backend payable total (same source as Amount). Used for virtual master invoice. */
   totalPrice?: number;
+  /** Pre-edit live booking total when reviewing an authoritative open Edit Change Request. */
+  snapshotTotalPrice?: number | null;
+  /** Estimated post-approval total when reviewing an authoritative open Edit Change Request. */
+  proposedTotalPrice?: number | null;
+  /** `proposedTotalPrice - snapshotTotalPrice` (positive = price-up, negative = price-down). */
+  deltaAmount?: number | null;
   /**
    * Line items from PricingService (`price_breakdown`). Powers the A4
    * invoice preview when no persisted invoice exists yet.
@@ -1931,6 +1937,45 @@ export function BookingReviewPage({
                 ) : (
                   <p className="text-2xl font-bold text-gray-900" data-testid="review-amount">{amountLabel}</p>
                 )}
+                {(() => {
+                  const snap = typeof booking.snapshotTotalPrice === 'number' && Number.isFinite(booking.snapshotTotalPrice)
+                    ? booking.snapshotTotalPrice
+                    : null;
+                  const prop = typeof booking.proposedTotalPrice === 'number' && Number.isFinite(booking.proposedTotalPrice)
+                    ? booking.proposedTotalPrice
+                    : null;
+                  if (snap === null || prop === null) return null;
+                  const delta = typeof booking.deltaAmount === 'number' && Number.isFinite(booking.deltaAmount)
+                    ? booking.deltaAmount
+                    : Math.round((prop - snap) * 100) / 100;
+                  if (Math.abs(delta) < 0.01) return null;
+                  const formatHkd = (val: number) =>
+                    Number.isInteger(val)
+                      ? `HK$${val.toLocaleString()}`
+                      : `HK$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                  const isPriceUp = delta > 0;
+                  const absLabel = formatHkd(Math.abs(delta));
+                  return (
+                    <div
+                      className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-600"
+                      data-testid="review-price-comparison"
+                    >
+                      <span>
+                        Original {formatHkd(snap)} &rarr; New {formatHkd(prop)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded px-1.5 py-0.5 font-semibold ${
+                          isPriceUp
+                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                            : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        }`}
+                        data-testid="review-price-delta"
+                      >
+                        {isPriceUp ? `+${absLabel}` : `\u2212${absLabel}`}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
               <Button
                 type="button"
