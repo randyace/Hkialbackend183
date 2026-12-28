@@ -357,9 +357,15 @@ export interface BookingReviewPageProps {
   onBack?: () => void;
   onApprove?: (bookingId: number) => void;
   onReject?: (bookingId: number, reason: string) => void;
-  /** Staff new-booking review: persist auto-send invoice for supervisor approve. */
+  /** Staff & supervisor review: persist auto-send invoice for supervisor approve. */
   autoSendInvoice?: boolean;
   onAutoSendInvoiceChange?: (value: boolean) => void;
+  /**
+   * When true, suppress hardcoded optimistic toasts inside this presentational view
+   * so the live API wrapper owns accurate post-response toasts (e.g. invoice & payment
+   * link sent vs. manual invoice vs. API error). Defaults to false for standalone mocks.
+   */
+  suppressOptimisticToasts?: boolean;
   // 2026-06-24: supervisor-only — send a Step-2 booking back to
   // Step 1 (staff review). Backend requires a non-empty
   // `rejection_reason` for the PendingForApproval → PendingForReview
@@ -412,6 +418,7 @@ export function BookingReviewPage({
   onPushBack,
   autoSendInvoice = false,
   onAutoSendInvoiceChange,
+  suppressOptimisticToasts = false,
   changeRequestStatus = null,
 }: BookingReviewPageProps = {}) {
   const booking: PendingBooking = bookingProp ?? MOCK_PENDING_BOOKING;
@@ -805,14 +812,16 @@ export function BookingReviewPage({
   // ── Action Handlers ────────────────────────────────────────────────────────
   const handleApprove = () => {
     onApprove?.(booking.id);
-    if (reviewStage === 'staff') {
-      toast.success(`Booking ${booking.bookingNo} forwarded for supervisor approval`, {
-        description: 'A supervisor or manager must give final approval before the booking is confirmed.',
-      });
-    } else {
-      toast.success(`Booking ${booking.bookingNo} confirmed`, {
-        description: `Final approval granted. A confirmation email has been sent to ${booking.guestName}.`,
-      });
+    if (!suppressOptimisticToasts) {
+      if (reviewStage === 'staff') {
+        toast.success(`Booking ${booking.bookingNo} forwarded for supervisor approval`, {
+          description: 'A supervisor or manager must give final approval before the booking is confirmed.',
+        });
+      } else {
+        toast.success(`Booking ${booking.bookingNo} confirmed`, {
+          description: `Final approval granted. A confirmation email has been sent to ${booking.guestName}.`,
+        });
+      }
     }
     onBack();
   };
@@ -821,9 +830,11 @@ export function BookingReviewPage({
     if (!selectedReason) return;
     onReject?.(booking.id, customReason ? `${selectedReason} - ${customReason}` : selectedReason);
     setShowRejectDialog(false);
-    toast.info(`Booking ${booking.bookingNo} rejection submitted`, {
-      description: 'The rejection has been sent to AM / Manager to review',
-    });
+    if (!suppressOptimisticToasts) {
+      toast.info(`Booking ${booking.bookingNo} rejection submitted`, {
+        description: 'The rejection has been sent to AM / Manager to review',
+      });
+    }
     onBack();
   };
 
@@ -836,9 +847,11 @@ export function BookingReviewPage({
     onPushBack?.(booking.id, reason);
     setShowPushBackDialog(false);
     setPushBackReason('');
-    toast.info(`Booking ${booking.bookingNo} sent back to staff review`, {
-      description: 'The booking has been moved back to Step 1: Staff Review for revision.',
-    });
+    if (!suppressOptimisticToasts) {
+      toast.info(`Booking ${booking.bookingNo} sent back to staff review`, {
+        description: 'The booking has been moved back to Step 1: Staff Review for revision.',
+      });
+    }
     onBack();
   };
 
@@ -2013,47 +2026,57 @@ export function BookingReviewPage({
                   && reviewStage === 'staff'
                   && (booking.requestType === 'New Booking Request' || booking.requestType === 'Edit Booking Request')
                   && (
-                  <div
+                  <fieldset
                     className="rounded-md border border-gray-200 bg-gray-50 p-3"
                     data-testid="auto-send-invoice-radio"
                   >
-                    <p className="text-sm font-medium text-gray-800 mb-2">
+                    <legend className="text-sm font-medium text-gray-800 px-1">
                       Auto send invoice
-                    </p>
-                    <p className="text-xs text-gray-500 mb-2">
+                    </legend>
+                    <p id="auto-send-invoice-staff-help" className="text-xs text-gray-500 mb-2">
                       If Yes, supervisor approval emails the invoice and payment link.
                     </p>
                     <div className="flex items-center gap-4 text-sm">
-                      <label className="flex items-center gap-2 cursor-pointer">
+                      <div className="flex items-center gap-2">
                         <input
+                          id="auto-send-invoice-staff-yes"
                           type="radio"
                           name="autoSendInvoice"
                           value="yes"
                           checked={autoSendInvoice}
                           onChange={() => onAutoSendInvoiceChange?.(true)}
+                          aria-describedby="auto-send-invoice-staff-help"
+                          className="accent-green-600 cursor-pointer"
                           data-testid="auto-send-invoice-yes"
                         />
-                        Yes
-                      </label>
-                      <label className="flex items-center gap-2 cursor-pointer">
+                        <label htmlFor="auto-send-invoice-staff-yes" className="cursor-pointer">
+                          Yes
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-2">
                         <input
+                          id="auto-send-invoice-staff-no"
                           type="radio"
                           name="autoSendInvoice"
                           value="no"
                           checked={!autoSendInvoice}
                           onChange={() => onAutoSendInvoiceChange?.(false)}
+                          aria-describedby="auto-send-invoice-staff-help"
+                          className="accent-green-600 cursor-pointer"
                           data-testid="auto-send-invoice-no"
                         />
-                        No
-                      </label>
+                        <label htmlFor="auto-send-invoice-staff-no" className="cursor-pointer">
+                          No
+                        </label>
+                      </div>
                     </div>
-                  </div>
+                  </fieldset>
                 )}
                 {showSidebarDecisionActions
                   && reviewStage === 'supervisor'
                   && (booking.requestType === 'New Booking Request' || booking.requestType === 'Edit Booking Request')
                   && (
-                  <div
+                  <fieldset
                     className={`rounded-md border p-3 ${
                       autoSendInvoice
                         ? 'border-green-200 bg-green-50'
@@ -2061,23 +2084,61 @@ export function BookingReviewPage({
                     }`}
                     data-testid="auto-send-invoice-status"
                   >
-                    <p className="text-sm font-medium text-gray-800 mb-1">
-                      Auto send invoice
-                    </p>
-                    <p
-                      className={`text-sm font-semibold ${
-                        autoSendInvoice ? 'text-green-800' : 'text-gray-700'
-                      }`}
-                      data-testid="auto-send-invoice-value"
-                    >
-                      {autoSendInvoice ? 'Yes' : 'No'}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <legend className="text-sm font-medium text-gray-800 px-1">
+                        Auto send invoice
+                      </legend>
+                      <span
+                        className={`text-xs font-semibold px-2 py-0.5 rounded ${
+                          autoSendInvoice
+                            ? 'bg-green-100 text-green-800'
+                            : 'bg-gray-200 text-gray-700'
+                        }`}
+                        data-testid="auto-send-invoice-value"
+                      >
+                        {autoSendInvoice ? 'Yes' : 'No'}
+                      </span>
+                    </div>
+                    <p id="auto-send-invoice-supervisor-help" className="text-xs text-gray-500 mb-2">
                       {autoSendInvoice
                         ? 'Approving will email the invoice and payment link.'
                         : 'Invoice will not send automatically on approval.'}
                     </p>
-                  </div>
+                    <div className="flex items-center gap-4 text-sm">
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="auto-send-invoice-supervisor-yes"
+                          type="radio"
+                          name="autoSendInvoiceSupervisor"
+                          value="yes"
+                          checked={autoSendInvoice}
+                          onChange={() => onAutoSendInvoiceChange?.(true)}
+                          aria-describedby="auto-send-invoice-supervisor-help"
+                          className="accent-green-600 cursor-pointer"
+                          data-testid="auto-send-invoice-supervisor-yes"
+                        />
+                        <label htmlFor="auto-send-invoice-supervisor-yes" className="cursor-pointer">
+                          Yes
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id="auto-send-invoice-supervisor-no"
+                          type="radio"
+                          name="autoSendInvoiceSupervisor"
+                          value="no"
+                          checked={!autoSendInvoice}
+                          onChange={() => onAutoSendInvoiceChange?.(false)}
+                          aria-describedby="auto-send-invoice-supervisor-help"
+                          className="accent-green-600 cursor-pointer"
+                          data-testid="auto-send-invoice-supervisor-no"
+                        />
+                        <label htmlFor="auto-send-invoice-supervisor-no" className="cursor-pointer">
+                          No
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
                 )}
                 {showSidebarDecisionActions && (
                   <Button
