@@ -267,6 +267,7 @@ export function AccountCreation({
 
   // ── Company search handler ───────────────────────────────────────────────
   const handleCompanySearchChange = (value: string) => {
+    if (selectedCompanyId) setSelectedCompanyId('');
     setCompanySearch(value);
     onCompanySearchChange?.(value);
     setShowCompanyDropdown(value.length > 0);
@@ -281,6 +282,7 @@ export function AccountCreation({
 
   // ── Agency search handler ────────────────────────────────────────────────
   const handleAgencySearchChange = (value: string) => {
+    if (selectedAgencyId) setSelectedAgencyId('');
     setAgencySearch(value);
     onAgencySearchChange?.(value);
     setShowAgencyDropdown(value.length > 0);
@@ -420,7 +422,7 @@ export function AccountCreation({
                   placeholder="Search company by name..."
                   value={companySearch}
                   onChange={(e) => handleCompanySearchChange(e.target.value)}
-                  onFocus={() => companySearch.length > 0 && setShowCompanyDropdown(true)}
+                  onFocus={() => !selectedCompanyId && companySearch.length > 0 && setShowCompanyDropdown(true)}
                   style={
                     fieldErrors.company_id
                       ? { borderColor: '#dc2626', borderWidth: 2 }
@@ -603,7 +605,7 @@ export function AccountCreation({
                       placeholder="Search agency by name or code..."
                       value={agencySearch}
                       onChange={(e) => handleAgencySearchChange(e.target.value)}
-                      onFocus={() => agencySearch.length > 0 && setShowAgencyDropdown(true)}
+                      onFocus={() => !selectedAgencyId && agencySearch.length > 0 && setShowAgencyDropdown(true)}
                     />
                     {showAgencyDropdown && (
                       <div className="absolute z-50 mt-1 w-full border rounded-md bg-white shadow-lg max-h-60 overflow-y-auto">
@@ -616,7 +618,14 @@ export function AccountCreation({
                               className={`p-3 cursor-pointer hover:bg-blue-50 border-b last:border-b-0 ${
                                 selectedAgencyId === String(agency.id) ? 'bg-blue-50' : ''
                               }`}
-                              onClick={() => handleSelectAgency(String(agency.id), `${agency.agency_name} (${agency.agency_code})`)}
+                              onClick={() =>
+                                handleSelectAgency(
+                                  String(agency.id),
+                                  agency.agency_code
+                                    ? `${agency.agency_name} - ${agency.agency_code}`
+                                    : agency.agency_name,
+                                )
+                              }
                             >
                               <div className="font-medium">{agency.agency_name}</div>
                               {agency.agency_code && (

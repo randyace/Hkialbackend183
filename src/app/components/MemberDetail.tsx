@@ -1596,7 +1596,7 @@ export function MemberDetail({
                         setShowAgencyLinkDropdown(value.trim().length > 0);
                       }}
                       onFocus={() => {
-                        if (agencyLinkSearch.trim().length > 0) setShowAgencyLinkDropdown(true);
+                        if (!accountForm.agencyId && agencyLinkSearch.trim().length > 0) setShowAgencyLinkDropdown(true);
                       }}
                       disabled={!isEditing}
                       placeholder="Search agency by name or code..."
@@ -1618,7 +1618,7 @@ export function MemberDetail({
                               onMouseDown={(e) => e.preventDefault()}
                               onClick={() => {
                                 const label = agency.agency_code
-                                  ? `${agency.agency_name} (${agency.agency_code})`
+                                  ? `${agency.agency_name} - ${agency.agency_code}`
                                   : agency.agency_name;
                                 setAccountForm((f) => ({
                                   ...f,
